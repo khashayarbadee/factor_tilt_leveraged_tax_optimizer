@@ -4,7 +4,7 @@ Version 0.1.0. The original build plan defines stages S0â€“S15. The integra
 
 | Stage | Status | Evidence in this repository |
 |---|---|---|
-| S0 | Complete | Git repository, inherited data/credential ignores, MIT license template, pinned dependencies and hygiene tool |
+| S0 | Complete | Git repository, inherited data/credential ignores, MIT license, pinned dependencies and hygiene tool |
 | S1â€“S3 | Complete | Version-one configuration and CSV adapter, deterministic generator, as-of factor forecasts, risk model and costs |
 | S4 | Complete | Long/short lot book, disposal policies and cash/tax ledger |
 | S5â€“S6 | Complete | Single-period constrained QP, daily simulation, CLI, reports and invariants |
@@ -22,7 +22,7 @@ Version 0.1.0. The original build plan defines stages S0â€“S15. The integra
 - The common CSV contract accepts weekday market calendars with actual holidays. Fixed-share benchmark assumptions and the supported corporate-action scope are described in the model documentation.
 - The project was delivered in integrated local commits. Synthetic snapshots are generated current-version regression checks; independently derived numerical expectations are tested separately.
 - Publicly tracked files use synthetic examples. Local data, private adapter materials and report outputs are ignored by Git.
-- The MIT copyright line is a placeholder for the repository owner's publication review.
+- The MIT copyright line was completed for publication.
 
 ## Review record
 
@@ -30,7 +30,7 @@ The known-answer tests cover random numbers, synthetic values, the closed-form p
 
 The direct OSQP comparisons passed all specified levels on the checked tiny and small synthetic runs using common inputs. Independent Clarabel paths and the larger timing experiments have documented differences. These are research simulations with the model assumptions stated in the documentation.
 
-Before public release, review the tax-model assumptions, copyright placeholder, and chosen publication settings.
+Review the tax-model assumptions and recorded solver diagnostics before drawing research conclusions.
 
 C++20 calendar operations use the standard chrono civil-date conversion. The seeded dates and closed-form tests verify the shared day convention.
 

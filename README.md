@@ -6,6 +6,8 @@ Research code for monthly or configurable single-period portfolio optimization w
 
 The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. The interfaces support leverage ceilings from 100/0 to 250/150, custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
 
+The sister GitHub repository for the Python implementation is `factor_tilt_leveraged_tax_optimizer_py`.
+
 ## Read the model
 
 - [Step-by-step demonstration](docs/walkthrough.md)
