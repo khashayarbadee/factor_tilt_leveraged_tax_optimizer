@@ -1,0 +1,9 @@
+{
+  "run": {
+    "name": "ls_130_30"
+  },
+  "exposure": {
+    "long_max": 1.3,
+    "short_max": 0.3
+  }
+}

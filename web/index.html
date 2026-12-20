@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tax-aware portfolio optimizer</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div><p class="eyebrow">PORTFOLIO RESEARCH</p><h1>Tax-aware factor tilt</h1><p class="subtitle">Configure long/short exposures and compare the effect of taxes on portfolio returns.</p></div><span class="engine">C++ · OSQP</span></header>
+<main>
+  <aside aria-label="Scenario controls">
+    <div class="side-scroll"><h2>Scenario settings</h2>
+    <details open><summary>Data</summary>
+      <label for="preset">Synthetic preset</label><select id="preset"></select>
+      <label for="seed">Random seed</label><input id="seed" type="number" min="0" value="42">
+      <label for="folder">Local dataset folder (optional)</label><input id="folder" placeholder="my_dataset">
+      <button id="load" class="secondary">Generate / load dataset</button>
+      <p id="datasetInfo" class="muted" aria-live="polite">Loading…</p>
+    </details>
+    <form id="controls"></form>
+    <details><summary>Resolved configuration</summary><pre id="configJson"></pre></details>
+    </div><div class="side-actions">
+    <label class="check"><input type="checkbox" id="also">Also run tax-agnostic scenario</label>
+    <button id="run" class="primary">Run backtest</button>
+    <button id="configDownload" class="secondary">Download configuration</button>
+    </div>
+  </aside>
+  <section aria-label="Backtest results" class="workspace">
+    <div id="status" class="status" role="status">Set a scenario and run a backtest.</div>
+    <progress id="progress" value="0" max="1" hidden></progress>
+    <div id="error" role="alert" hidden></div>
+    <div id="results" hidden>
+      <div id="metrics" class="metrics"></div>
+      <div id="warning" hidden></div>
+      <nav aria-label="Result views" id="tabs"></nav>
+      <section id="panel" class="panel" aria-live="polite"></section>
+    </div>
+    <footer>This is a simulation for research. It is not tax or investment advice.</footer>
+  </section>
+</main>
+<script src="/charts.js"></script><script src="/app.js"></script>
+</body></html>

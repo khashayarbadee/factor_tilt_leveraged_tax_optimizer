@@ -1,0 +1,15 @@
+{
+  "run": {
+    "name": "ls_250_150"
+  },
+  "exposure": {
+    "long_max": 2.5,
+    "short_max": 1.5
+  },
+  "tilt": {
+    "strength": 3
+  },
+  "risk": {
+    "aversion": 2
+  }
+}

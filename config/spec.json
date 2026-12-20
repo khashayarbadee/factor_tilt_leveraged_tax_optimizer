@@ -1,0 +1,665 @@
+{
+  "run.name": {
+    "default": "run",
+    "type": "string",
+    "nonempty": true
+  },
+  "run.seed": {
+    "default": 42,
+    "type": "integer",
+    "min": 0
+  },
+  "run.start_date": {
+    "default": null,
+    "type": "date",
+    "nullable": true
+  },
+  "run.end_date": {
+    "default": null,
+    "type": "date",
+    "nullable": true
+  },
+  "run.initial_nav": {
+    "default": 1000000,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Initial NAV ($)",
+      "widget": "number",
+      "min": 1000,
+      "max": 10000000000,
+      "step": 100000,
+      "mult": 1,
+      "order": 4
+    }
+  },
+  "run.rebalance_days": {
+    "default": 21,
+    "type": "integer",
+    "min": 1,
+    "max": 252,
+    "ui": {
+      "group": "Run",
+      "label": "Rebalance frequency (trading days)",
+      "widget": "select",
+      "options": [
+        5,
+        21,
+        63
+      ],
+      "order": 5
+    }
+  },
+  "run.start_mode": {
+    "default": "cash",
+    "type": "string",
+    "choices": [
+      "cash",
+      "appreciated",
+      "file"
+    ],
+    "ui": {
+      "group": "Run",
+      "label": "Initial portfolio",
+      "widget": "select",
+      "order": 6
+    }
+  },
+  "run.embedded_gain": {
+    "default": 0.5,
+    "type": "number",
+    "min": 0,
+    "max": 5,
+    "ui": {
+      "group": "Run",
+      "label": "Embedded gain (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "mult": 100,
+      "order": 7
+    }
+  },
+  "run.liquidate_at_end": {
+    "default": false,
+    "type": "boolean",
+    "ui": {
+      "group": "Run",
+      "label": "Liquidate at end",
+      "widget": "checkbox",
+      "order": 8
+    }
+  },
+  "signal.factor_weights": {
+    "default": {
+      "value": 0.25,
+      "momentum": 0.25,
+      "quality": 0.25,
+      "lowvol": 0.25
+    },
+    "type": "weights",
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Factor weights",
+      "widget": "weights",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "mult": 1,
+      "order": 9
+    }
+  },
+  "signal.winsor": {
+    "default": 3,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Signal winsorization",
+      "widget": "number",
+      "min": 0.1,
+      "max": 10,
+      "step": 0.1,
+      "mult": 1,
+      "order": 10
+    }
+  },
+  "tilt.mode": {
+    "default": "scale",
+    "type": "string",
+    "choices": [
+      "scale",
+      "te_target"
+    ],
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Tilt mode",
+      "widget": "radio",
+      "order": 11
+    }
+  },
+  "tilt.strength": {
+    "default": 1,
+    "type": "number",
+    "min": 0,
+    "max": 5,
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Tilt strength",
+      "widget": "slider",
+      "min": 0,
+      "max": 3,
+      "step": 0.1,
+      "mult": 1,
+      "order": 12
+    }
+  },
+  "tilt.te_target": {
+    "default": 0.04,
+    "type": "number",
+    "min": 0,
+    "max": 0.2,
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Target tracking error (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 8,
+      "step": 0.5,
+      "mult": 100,
+      "order": 13
+    }
+  },
+  "tilt.ic": {
+    "default": 0.05,
+    "type": "number",
+    "min": 0,
+    "max": 0.3,
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Assumed information coefficient",
+      "widget": "number",
+      "min": 0,
+      "max": 0.15,
+      "step": 0.005,
+      "mult": 1,
+      "order": 14
+    }
+  },
+  "risk.aversion": {
+    "default": 10,
+    "type": "number",
+    "min": 0.1,
+    "max": 1000,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Risk aversion",
+      "widget": "slider",
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "mult": 1,
+      "order": 15
+    }
+  },
+  "risk.te_max": {
+    "default": null,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "nullable": true,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Tracking error cap (%)",
+      "widget": "optional",
+      "min": 0.1,
+      "max": 50,
+      "step": 0.5,
+      "mult": 100,
+      "order": 16
+    }
+  },
+  "exposure.long_max": {
+    "default": 1.3,
+    "type": "number",
+    "min": 1,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Maximum long exposure (%)",
+      "widget": "number",
+      "min": 100,
+      "max": 500,
+      "step": 10,
+      "mult": 100,
+      "order": 17
+    }
+  },
+  "exposure.short_max": {
+    "default": 0.3,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Maximum short exposure (%)",
+      "widget": "number",
+      "min": 0,
+      "max": 400,
+      "step": 10,
+      "mult": 100,
+      "order": 18
+    }
+  },
+  "exposure.net_min": {
+    "default": 0.99,
+    "type": "number",
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Minimum net exposure (%)",
+      "widget": "number",
+      "min": 90,
+      "max": 110,
+      "step": 1,
+      "mult": 100,
+      "order": 19
+    }
+  },
+  "exposure.net_max": {
+    "default": 1.01,
+    "type": "number",
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Maximum net exposure (%)",
+      "widget": "number",
+      "min": 90,
+      "max": 110,
+      "step": 1,
+      "mult": 100,
+      "order": 20
+    }
+  },
+  "exposure.beta_tol": {
+    "default": 0.05,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Beta tolerance",
+      "widget": "number",
+      "min": 0.001,
+      "max": 1,
+      "step": 0.01,
+      "mult": 1,
+      "order": 21
+    }
+  },
+  "exposure.max_pos_long": {
+    "default": 0.05,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Max long position (%)",
+      "widget": "number",
+      "min": 0.1,
+      "max": 100,
+      "step": 0.5,
+      "mult": 100,
+      "order": 22
+    }
+  },
+  "exposure.max_pos_short": {
+    "default": 0.03,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Advanced",
+      "label": "Max short position (%)",
+      "widget": "number",
+      "min": 0,
+      "max": 100,
+      "step": 0.5,
+      "mult": 100,
+      "order": 23
+    }
+  },
+  "exposure.sector_active_max": {
+    "default": 0.05,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Sector active limit (%)",
+      "widget": "number",
+      "min": 0.1,
+      "max": 100,
+      "step": 0.5,
+      "mult": 100,
+      "order": 24
+    }
+  },
+  "exposure.turnover_max": {
+    "default": 0.3,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Turnover limit (%)",
+      "widget": "slider",
+      "min": 5,
+      "max": 100,
+      "step": 5,
+      "mult": 100,
+      "order": 25
+    }
+  },
+  "exposure.participation_max": {
+    "default": 0.1,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "ADV participation (%)",
+      "widget": "number",
+      "min": 0.1,
+      "max": 100,
+      "step": 0.5,
+      "mult": 100,
+      "order": 26
+    }
+  },
+  "costs.spread_mult": {
+    "default": 1,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Spread multiplier",
+      "widget": "number",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "mult": 1,
+      "order": 27
+    }
+  },
+  "costs.commission_bps": {
+    "default": 0,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Commission (bps)",
+      "widget": "number",
+      "min": 0,
+      "max": 10,
+      "step": 0.1,
+      "mult": 1,
+      "order": 28
+    }
+  },
+  "costs.impact_coeff": {
+    "default": 1,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Impact coefficient",
+      "widget": "number",
+      "min": 0,
+      "max": 3,
+      "step": 0.1,
+      "mult": 1,
+      "order": 29
+    }
+  },
+  "costs.borrow_source": {
+    "default": "flat",
+    "type": "string",
+    "choices": [
+      "flat",
+      "asset"
+    ],
+    "ui": {
+      "group": "Costs",
+      "label": "Borrow fee source",
+      "widget": "select",
+      "order": 30
+    }
+  },
+  "costs.borrow_cost_annual": {
+    "default": 0.01,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Borrow cost (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "mult": 100,
+      "order": 31
+    }
+  },
+  "costs.cash_rate_annual": {
+    "default": 0.02,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Cash rate (%)",
+      "widget": "number",
+      "min": 0,
+      "max": 6,
+      "step": 0.1,
+      "mult": 100,
+      "order": 32
+    }
+  },
+  "costs.financing_spread_annual": {
+    "default": 0,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Advanced",
+      "label": "Financing spread (%)",
+      "widget": "number",
+      "min": 0,
+      "max": 20,
+      "step": 0.1,
+      "mult": 100,
+      "order": 33
+    }
+  },
+  "tax.st_rate": {
+    "default": 0.408,
+    "type": "number",
+    "min": 0,
+    "max": 0.9,
+    "ui": {
+      "group": "Taxes",
+      "label": "Short-term rate (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 60,
+      "step": 0.1,
+      "mult": 100,
+      "order": 34
+    }
+  },
+  "tax.lt_rate": {
+    "default": 0.238,
+    "type": "number",
+    "min": 0,
+    "max": 0.9,
+    "ui": {
+      "group": "Taxes",
+      "label": "Long-term rate (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 40,
+      "step": 0.1,
+      "mult": 100,
+      "order": 35
+    }
+  },
+  "tax.div_rate": {
+    "default": 0.238,
+    "type": "number",
+    "min": 0,
+    "max": 0.9,
+    "ui": {
+      "group": "Taxes",
+      "label": "Dividend rate (%)",
+      "widget": "slider",
+      "min": 0,
+      "max": 40,
+      "step": 0.1,
+      "mult": 100,
+      "order": 36
+    }
+  },
+  "tax.schedule_file": {
+    "default": null,
+    "type": "filename",
+    "nullable": true,
+    "ui": {
+      "group": "Advanced",
+      "label": "Tax schedule file (optional)",
+      "widget": "text",
+      "order": 37
+    }
+  },
+  "tax.investor_type": {
+    "default": "full",
+    "type": "string",
+    "choices": [
+      "full",
+      "lt_only"
+    ],
+    "ui": {
+      "group": "Taxes",
+      "label": "Investor type",
+      "widget": "radio",
+      "order": 38
+    }
+  },
+  "tax.aversion": {
+    "default": 1,
+    "type": "number",
+    "min": 0,
+    "max": 5,
+    "ui": {
+      "group": "Taxes",
+      "label": "Tax aversion",
+      "widget": "slider",
+      "min": 0,
+      "max": 3,
+      "step": 0.1,
+      "mult": 1,
+      "order": 39
+    }
+  },
+  "tax.wash_sale": {
+    "default": true,
+    "type": "boolean",
+    "ui": {
+      "group": "Taxes",
+      "label": "Apply wash-sale rules",
+      "widget": "checkbox",
+      "order": 40
+    }
+  },
+  "tax.wash_window_days": {
+    "default": 30,
+    "type": "integer",
+    "min": 0,
+    "max": 60,
+    "ui": {
+      "group": "Advanced",
+      "label": "Wash window (calendar days)",
+      "widget": "number",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "mult": 1,
+      "order": 41
+    }
+  },
+  "tax.lot_policy": {
+    "default": "auto",
+    "type": "string",
+    "choices": [
+      "auto",
+      "ltfo",
+      "hifo",
+      "fifo"
+    ],
+    "ui": {
+      "group": "Taxes",
+      "label": "Lot disposal policy",
+      "widget": "select",
+      "order": 42
+    }
+  },
+  "tax.deduct_short_dividends": {
+    "default": false,
+    "type": "boolean",
+    "ui": {
+      "group": "Advanced",
+      "label": "Deduct short dividends",
+      "widget": "checkbox",
+      "order": 43
+    }
+  },
+  "solver.eps": {
+    "default": 1e-08,
+    "type": "number",
+    "min": 1e-10,
+    "max": 0.0001,
+    "ui": {
+      "group": "Advanced",
+      "label": "Solver tolerance",
+      "widget": "number",
+      "min": 1e-10,
+      "max": 0.0001,
+      "step": 1e-09,
+      "mult": 1,
+      "order": 44
+    }
+  },
+  "solver.max_iter": {
+    "default": 200000,
+    "type": "integer",
+    "min": 1000,
+    "ui": {
+      "group": "Advanced",
+      "label": "Solver iteration limit",
+      "widget": "number",
+      "min": 1000,
+      "max": 1000000,
+      "step": 1000,
+      "mult": 1,
+      "order": 45
+    }
+  },
+  "solver.two_stage": {
+    "default": true,
+    "type": "boolean",
+    "ui": {
+      "group": "Advanced",
+      "label": "Two-stage tax optimization",
+      "widget": "checkbox",
+      "order": 46
+    }
+  }
+}

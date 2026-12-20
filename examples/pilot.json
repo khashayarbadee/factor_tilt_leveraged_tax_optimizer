@@ -1,0 +1,8 @@
+{
+  "run": {
+    "name": "historical_csv_demo"
+  },
+  "tax": {
+    "schedule_file": "tax_schedule.csv"
+  }
+}

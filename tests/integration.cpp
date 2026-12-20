@@ -1,0 +1,63 @@
+#include "talsopt/backtest.hpp"
+#include "talsopt/dates.hpp"
+#include <cmath>
+#include <doctest/doctest.h>
+using namespace talsopt;
+TEST_CASE("Configuration validation") {
+    CHECK(resolve_config(Json::object(), {"tax.st_rate=0.35"})["tax"]["st_rate"] == .35);
+    CHECK_THROWS(resolve_config({{"tax", {{"foo", 0}}}}));
+    CHECK_THROWS(resolve_config({{"exposure", {{"short_max", -1}}}}));
+    CHECK_THROWS(resolve_config({{"tax", {{"lot_policy", "fifo"}}}}));
+}
+TEST_CASE("Backtest invariants and deterministic repeats") {
+    auto ds = generate("tiny");
+    auto cfg = resolve_config({{"run", {{"end_date", iso_from_days(ds.dates[125])}}}});
+    auto a = run_backtest(ds, cfg), b = run_backtest(ds, cfg);
+    REQUIRE(a.equity.size() == 126);
+    CHECK(a.log.size() == 6);
+    CHECK(a.weights.size() == b.weights.size());
+    CHECK(a.summary["counts"]["failed_hold"] == 0);
+    for (auto& r : a.log) {
+        CHECK(r.violation < 1e-5);
+        if (r.f1 && r.f2)
+            CHECK(*r.f2 >= *r.f1 - 1e-9);
+    }
+    for (std::size_t t = 0; t < a.equity.size(); ++t) {
+        CHECK(a.equity[t].nav_pre == b.equity[t].nav_pre);
+        CHECK(a.equity[t].after_tax_value == b.equity[t].after_tax_value);
+        CHECK(std::abs(a.equity[t].nav_pre + a.equity[t].tax_account -
+                       a.equity[t].after_tax_value) < 1e-7);
+    }
+}
+TEST_CASE("I1 benchmark replication and liquidation") {
+    auto ds = generate("small");
+    auto cfg = default_config();
+    cfg["run"]["end_date"] = iso_from_days(ds.dates[251]);
+    cfg["tilt"]["strength"] = 0;
+    cfg["tax"]["aversion"] = 0;
+    cfg["tax"]["wash_sale"] = false;
+    cfg["costs"]["spread_mult"] = 0;
+    cfg["costs"]["impact_coeff"] = 0;
+    cfg["costs"]["borrow_cost_annual"] = 0;
+    cfg["costs"]["cash_rate_annual"] = 0;
+    auto r = run_backtest(ds, cfg, {}, 0);
+    auto m = r.summary["pre_liquidation"];
+    CHECK(std::abs(m["cagr_pretax"].get<double>() - m["cagr_bench_pretax"].get<double>()) < .0005);
+    for (auto& row : r.log)
+        CHECK(row.te < 1e-6);
+    cfg["run"]["liquidate_at_end"] = true;
+    r = run_backtest(ds, cfg, {}, 0);
+    CHECK(r.summary.contains("post_liquidation"));
+    CHECK(std::abs(r.equity.back().long_weight) < 1e-10);
+    CHECK(std::abs(r.equity.back().short_weight) < 1e-10);
+}
+TEST_CASE("Tracking error calibration") {
+    auto ds = generate("small");
+    auto cfg = default_config();
+    cfg["tilt"]["mode"] = "te_target";
+    cfg["tilt"]["te_target"] = .02;
+    auto r = calibrate_tilt(ds, cfg, 0);
+    CHECK(r.warning.empty());
+    CHECK(std::abs(r.te - .02) <= 1e-4);
+    CHECK(r.multiplier >= 0);
+}

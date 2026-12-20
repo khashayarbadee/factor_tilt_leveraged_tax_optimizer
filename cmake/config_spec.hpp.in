@@ -1,0 +1,2 @@
+#pragma once
+inline constexpr char config_spec_text[] = R"SPEC(@SPEC_JSON@)SPEC";

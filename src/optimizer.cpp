@@ -1,0 +1,125 @@
+#include "talsopt/qp.hpp"
+#include <algorithm>
+#include <cmath>
+namespace talsopt {
+static Ints guess(const QpInputs& q, const QpResult& first) {
+    Vec closed(q.n, 0);
+    Ints signs(q.n, 0);
+    for (int j = 0; j < static_cast<int>(q.lot_asset.size()); ++j) {
+        int i = q.lot_asset[j];
+        closed[i] += first.s[j];
+        if (q.lot_T[j] < 0)
+            signs[i] = 1;
+    }
+    for (int i = 0; i < q.n; ++i)
+        if (signs[i])
+            signs[i] = closed[i] > first.a[i] ? 1 : -1;
+    return signs;
+}
+static RebalanceResult one_solve(const QpInputs& q, const Config& cfg) {
+    double eps = cfg["solver"]["eps"];
+    int max_iter = cfg["solver"]["max_iter"];
+    auto solve = [&](const QpInputs& in, const Ints& signs) {
+        return solve_qp(in, signs, eps, max_iter);
+    };
+    Ints signs(q.n, 0);
+    if (q.gamma_tax == 0) {
+        QpInputs compact = q;
+        compact.lot_asset.clear();
+        compact.lot_v.clear();
+        compact.lot_T.clear();
+        for (int i = 0; i < q.n; ++i)
+            if (q.sig[i] != 0) {
+                compact.lot_asset.push_back(i);
+                compact.lot_v.push_back(std::abs(q.w0[i]));
+                compact.lot_T.push_back(0);
+            }
+        auto r = solve(compact, signs);
+        return {r.ok() ? "optimal" : "failed_hold",
+                r.ok() ? r.w : q.w0,
+                r.objective,
+                std::nullopt,
+                signs,
+                r,
+                q.gamma,
+                r.solve_ms,
+                0,
+                {}};
+    }
+    if (!cfg["solver"]["two_stage"].get<bool>()) {
+        for (int j = 0; j < static_cast<int>(q.lot_asset.size()); ++j)
+            if (q.lot_T[j] < 0)
+                signs[q.lot_asset[j]] = 1;
+        auto r = solve(q, signs);
+        return {r.ok() ? "optimal" : "failed_hold",
+                r.ok() ? r.w : q.w0,
+                std::nullopt,
+                r.objective,
+                signs,
+                r,
+                q.gamma,
+                0,
+                r.solve_ms,
+                {}};
+    }
+    auto first = solve(q, signs);
+    if (!first.ok())
+        return {"failed_hold",
+                q.w0,
+                std::nullopt,
+                std::nullopt,
+                signs,
+                first,
+                q.gamma,
+                first.solve_ms,
+                0,
+                {}};
+    signs = guess(q, first);
+    auto second = solve(q, signs);
+    double ms2 = second.solve_ms;
+    auto failed = [&] { return !second.ok() || *second.objective < *first.objective - 1e-9; };
+    if (failed()) {
+        Vec closed(q.n, 0);
+        for (int j = 0; j < static_cast<int>(q.lot_asset.size()); ++j)
+            closed[q.lot_asset[j]] += first.s[j];
+        for (int i = 0; i < q.n; ++i)
+            if (std::abs(closed[i] - first.a[i]) <= 1e-4)
+                signs[i] = 0;
+        second = solve(q, signs);
+        ms2 += second.solve_ms;
+    }
+    if (failed())
+        return {"relaxed_fallback",
+                first.w,
+                first.objective,
+                std::nullopt,
+                signs,
+                first,
+                q.gamma,
+                first.solve_ms,
+                ms2,
+                "Stage 2 failed or violated relaxation bound"};
+    return {"optimal", second.w, first.objective, second.objective,
+            signs,     second,   q.gamma,         first.solve_ms,
+            ms2,       {}};
+}
+RebalanceResult optimize_rebalance(const QpInputs& in, const Config& cfg) {
+    auto q = in;
+    auto r = one_solve(q, cfg);
+    const auto& cap = cfg["risk"]["te_max"];
+    if (cap.is_null())
+        return r;
+    double target = cap.get<double>() * (1 + 1e-6);
+    for (int step = 0; step < 6 && tracking_error(q, r.w) > target && r.status != "failed_hold";
+         ++step) {
+        q.gamma *= 1.5;
+        auto next = one_solve(q, cfg);
+        next.ms1 += r.ms1;
+        next.ms2 += r.ms2;
+        r = std::move(next);
+    }
+    if (tracking_error(q, r.w) > target)
+        r.warning += " tracking-error cap not reached";
+    return r;
+}
+} // namespace talsopt

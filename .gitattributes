@@ -1,0 +1,5 @@
+# Consistent source and fixture line endings across platforms.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary

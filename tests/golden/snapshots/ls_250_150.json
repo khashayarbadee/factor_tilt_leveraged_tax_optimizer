@@ -1,0 +1,119 @@
+{
+  "calibrated_te": null,
+  "calibrated_tilt": 3.0,
+  "config_echo": {
+    "costs": {
+      "borrow_cost_annual": 0.01,
+      "borrow_source": "flat",
+      "cash_rate_annual": 0.02,
+      "commission_bps": 0,
+      "financing_spread_annual": 0,
+      "impact_coeff": 1,
+      "spread_mult": 1
+    },
+    "exposure": {
+      "beta_tol": 0.05,
+      "long_max": 2.5,
+      "max_pos_long": 0.05,
+      "max_pos_short": 0.03,
+      "net_max": 1.01,
+      "net_min": 0.99,
+      "participation_max": 0.1,
+      "sector_active_max": 0.05,
+      "short_max": 1.5,
+      "turnover_max": 0.3
+    },
+    "risk": {
+      "aversion": 2,
+      "te_max": null
+    },
+    "run": {
+      "embedded_gain": 0.5,
+      "end_date": "2017-11-27",
+      "initial_nav": 1000000,
+      "liquidate_at_end": false,
+      "name": "ls_250_150",
+      "rebalance_days": 21,
+      "seed": 42,
+      "start_date": null,
+      "start_mode": "cash"
+    },
+    "signal": {
+      "factor_weights": {
+        "lowvol": 0.25,
+        "momentum": 0.25,
+        "quality": 0.25,
+        "value": 0.25
+      },
+      "winsor": 3
+    },
+    "solver": {
+      "eps": 1e-08,
+      "max_iter": 200000,
+      "two_stage": true
+    },
+    "tax": {
+      "aversion": 1,
+      "deduct_short_dividends": false,
+      "div_rate": 0.238,
+      "investor_type": "full",
+      "lot_policy": "auto",
+      "lt_rate": 0.238,
+      "schedule_file": null,
+      "st_rate": 0.408,
+      "wash_sale": true,
+      "wash_window_days": 30
+    },
+    "tilt": {
+      "ic": 0.05,
+      "mode": "scale",
+      "strength": 3,
+      "te_target": 0.04
+    }
+  },
+  "counts": {
+    "failed_hold": 0,
+    "rebalances": 36,
+    "relaxed_fallback": 0,
+    "trades": 644
+  },
+  "data": {
+    "T": 756,
+    "n": 50,
+    "preset": "small",
+    "seed": 42
+  },
+  "pre_liquidation": {
+    "avg_gross_long": 1.2969806631206047,
+    "avg_gross_short": 0.30036488582066223,
+    "avg_net": 0.99661577729994,
+    "borrow_cost_bps_per_year": 30.413798299121268,
+    "cagr_aftertax": 0.08566204893815188,
+    "cagr_bench_aftertax": 0.036932112223755365,
+    "cagr_bench_pretax": 0.041821441298010464,
+    "cagr_pretax": 0.04170463047376649,
+    "cum_lt_gain": 1294.1366448661818,
+    "cum_lt_loss": 29577.21815730125,
+    "cum_st_gain": 8139.399949956948,
+    "cum_st_loss": 394821.59730668203,
+    "dividend_tax_total": 20385.556335869987,
+    "excess_aftertax": 0.048729936714396516,
+    "excess_pretax": -0.0001168108242439736,
+    "info_ratio_pretax": -0.0018460818462847672,
+    "max_drawdown_pretax": -0.23344626394780865,
+    "n_rebalances": 36,
+    "net_capital_loss_pct_final": 0.4149652788691601,
+    "net_capital_loss_pct_max": 0.4149652788691601,
+    "tax_alpha": 0.04884674753864049,
+    "tax_paid_total": -144112.1535856332,
+    "tracking_error_realized": 0.0632749975192351,
+    "trading_cost_bps_per_year": 24.363666542988526,
+    "turnover_annual_oneway": 1.7550283404802647,
+    "vol_pretax": 0.1795750002552616,
+    "wash_disallowed_total": 1383.1077379246542
+  },
+  "solver_backend": "osqp-native",
+  "version": "0.1.0",
+  "warnings": [],
+  "snapshot_protocol": "small synthetic preset; seed 42; first 756 trading dates; CSV round-trip"
+}

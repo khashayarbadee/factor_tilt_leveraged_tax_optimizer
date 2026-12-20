@@ -1,0 +1,9 @@
+{
+  "run": {
+    "name": "long_only_100_0"
+  },
+  "exposure": {
+    "long_max": 1,
+    "short_max": 0
+  }
+}
