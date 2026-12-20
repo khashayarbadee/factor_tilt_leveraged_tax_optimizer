@@ -1,14 +1,14 @@
 # Implementation and verification record
 
-Version 0.1.0. The original build plan defines stages S0â€“S15. The integrated implementation was completed locally with the following verified components.
+Version 0.1.0. The original build plan defines stages S0–S15. The integrated implementation was completed locally with the following verified components.
 
 | Stage | Status | Evidence in this repository |
 |---|---|---|
 | S0 | Complete | Git repository, inherited data/credential ignores, MIT license, pinned dependencies and hygiene tool |
-| S1â€“S3 | Complete | Version-one configuration and CSV adapter, deterministic generator, as-of factor forecasts, risk model and costs |
+| S1–S3 | Complete | Version-one configuration and CSV adapter, deterministic generator, as-of factor forecasts, risk model and costs |
 | S4 | Complete | Long/short lot book, disposal policies and cash/tax ledger |
-| S5â€“S6 | Complete | Single-period constrained QP, daily simulation, CLI, reports and invariants |
-| S7â€“S11 | Complete | Tax-aware relaxation and sign fixing, wash-sale handling, investor types, calibration, liquidation, local UI and paired scenarios |
+| S5–S6 | Complete | Single-period constrained QP, daily simulation, CLI, reports and invariants |
+| S7–S11 | Complete | Tax-aware relaxation and sign fixing, wash-sale handling, investor types, calibration, liquidation, local UI and paired scenarios |
 | S12 | Complete with diagnostic differences recorded | Known-answer tests, four scenario snapshots, data and matched-engine comparison tools, divergent numerical paths documented |
 | S13 | Complete with diagnostic differences recorded | Three trials per size/mode, timed shared inputs, outcome-checked benchmark table |
 | S14 | Complete | Model and walkthrough, screenshots, editable diagrams, public-repository hygiene and local version history |
