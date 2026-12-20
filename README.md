@@ -1,0 +1,109 @@
+# Tax-aware long/short factor-tilt optimizer
+
+Research code for monthly or configurable single-period portfolio optimization with factor forecasts, tracking error, capital gain and loss tax lots, wash-sale accounting, trading and borrowing costs, and exposure limits.
+
+![Dashboard](docs/img/dashboard.png)
+
+The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. The interfaces support leverage ceilings from 100/0 to 250/150, custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
+
+## Read the model
+
+- [Step-by-step demonstration](docs/walkthrough.md)
+- [Mathematical formulation and worked examples](docs/model.md)
+- [CSV input schema and data preparation](docs/data_contract.md)
+- [Cross-implementation verification](docs/cross_check.md)
+- [Performance measurements](docs/benchmarks.md)
+
+## C++ implementation
+
+C++20. The core assembles a sparse diagonal-Hessian QP and calls OSQP 1.0.0 directly. The web UI is compiled into a local executable using embedded HTML, JavaScript and CSS. Dependencies are pinned in CMake and the application runs offline after the source build.
+
+### Build on Windows
+
+Install a C++20-capable Visual Studio toolchain with CMake 3.24 or later. From the repository root in PowerShell:
+
+```powershell
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+For Visual Studio 2022, replace the generator with `Visual Studio 17 2022`. Alternatively run `scripts/build.ps1` (set `-Generator "Visual Studio 17 2022"` as needed). CMake presets for Visual Studio and Ninja are provided. A short checkout path helps Windows toolchains handle dependency paths.
+
+### Open the UI
+
+```powershell
+.\scripts\run_ui.ps1
+```
+
+Or run:
+
+```powershell
+.\build\Release\talsopt_ui.exe --port 8765 --data-root data --out-root out/ui
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The server listens on loopback. Enter a folder name inside the configured data root to load a local dataset, or generate a synthetic preset. Results are written to the output root and can be downloaded in the browser.
+
+### Run without the UI
+
+```powershell
+.\build\Release\talsopt.exe gen --preset small --seed 42 --out data/synth_small
+.\build\Release\talsopt.exe validate-data --data data/synth_small
+.\build\Release\talsopt.exe run --data data/synth_small --config examples/base.json --out out/demo --set run.end_date=2016-12-08
+```
+
+### Verify the installation
+
+```powershell
+ctest --test-dir build -C Release -L fast --output-on-failure
+ctest --test-dir build -C Release -L all --output-on-failure
+python tools/check_hygiene.py
+python tools/test_hygiene.py
+python tools/ui_smoke.py build/Release/talsopt_ui.exe
+```
+
+The command `talsopt bench` runs the two-year timing protocol. See the measured [benchmark results](docs/benchmarks.md).
+
+### Repository layout
+
+```text
+include/talsopt/   public model and engine headers
+src/               sparse QP, generator, ledger and simulation
+apps/cli/          native command line
+apps/ui/           embedded local web server and job processing
+web/               local browser UI and charts
+cmake/             pinned C++ dependencies and web asset embedding
+config/            shared version-one configuration specification
+examples/          portable scenarios
+docs/              model, demonstration, diagrams, verification
+tests/             numerical and integration tests
+tools/             hygiene, report comparison and UI API smoke test
+scripts/           local Windows build and launch utilities
+data/              git-ignored local input datasets
+out/               git-ignored reports
+bench/             git-ignored timing results
+```
+
+## Configuration and reports
+
+The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv` and `rebalance_log.csv`. The summary includes the numerical backend and diagnostics.
+
+For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution, with path sensitivity from heuristic signs and wash-sale decisions documented in the verification report.
+
+## Scope and assumptions
+
+Fractional shares, a fixed universe and fixed benchmark share counts, daily complete prices and dividends, static factor covariance and specific risk, and immediate use of realized loss credits. Dynamic membership, corporate actions, detailed household tax rules, loss carryforwards and live order execution require further modeling. Exposure values are ceilings. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
+
+## Research references
+
+- Moehle, Kochenderfer, Boyd and Ang (2021), *Journal of Optimization Theory and Applications*, tax-aware portfolio construction via convex optimization.
+- Boyd et al. (2017), *Foundations and Trends in Optimization*, multi-period trading via convex optimization.
+- Goldberg, Cai and Schneider (2024), *Journal of Asset Management*, 25, 445–459.
+- Krasner and Sosner (2024), *Journal of Wealth Management*, 27(1).
+- Constantinides (1983), *Journal of Political Economy*, capital gain/loss timing.
+
+This is a simulation for research. It is not tax or investment advice.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
