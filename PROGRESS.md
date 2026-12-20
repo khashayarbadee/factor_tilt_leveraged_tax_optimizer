@@ -1,14 +1,14 @@
 # Implementation and verification record
 
-Version 0.1.0. The original build plan defines stages S0–S15. The integrated implementation was completed locally with the following verified components.
+Version 0.1.0. The original build plan defines stages S0â€“S15. The integrated implementation was completed locally with the following verified components.
 
 | Stage | Status | Evidence in this repository |
 |---|---|---|
 | S0 | Complete | Git repository, inherited data/credential ignores, MIT license template, pinned dependencies and hygiene tool |
-| S1–S3 | Complete | Version-one configuration and CSV adapter, deterministic generator, as-of factor forecasts, risk model and costs |
+| S1â€“S3 | Complete | Version-one configuration and CSV adapter, deterministic generator, as-of factor forecasts, risk model and costs |
 | S4 | Complete | Long/short lot book, disposal policies and cash/tax ledger |
-| S5–S6 | Complete | Single-period constrained QP, daily simulation, CLI, reports and invariants |
-| S7–S11 | Complete | Tax-aware relaxation and sign fixing, wash-sale handling, investor types, calibration, liquidation, local UI and paired scenarios |
+| S5â€“S6 | Complete | Single-period constrained QP, daily simulation, CLI, reports and invariants |
+| S7â€“S11 | Complete | Tax-aware relaxation and sign fixing, wash-sale handling, investor types, calibration, liquidation, local UI and paired scenarios |
 | S12 | Complete with diagnostic differences recorded | Known-answer tests, four scenario snapshots, data and matched-engine comparison tools, divergent numerical paths documented |
 | S13 | Complete with diagnostic differences recorded | Three trials per size/mode, timed shared inputs, outcome-checked benchmark table |
 | S14 | Complete | Model and walkthrough, screenshots, editable diagrams, public-repository hygiene and local version history |
@@ -33,3 +33,10 @@ The direct OSQP comparisons passed all specified levels on the checked tiny and 
 Before public release, review the tax-model assumptions, copyright placeholder, and chosen publication settings.
 
 C++20 calendar operations use the standard chrono civil-date conversion. The seeded dates and closed-form tests verify the shared day convention.
+
+## Local release verification (2026-12-20)
+
+- Core commit: 3d10400
+- Documentation commit: e93984a
+- Full local doctest suite: 16 cases; both CTest labels passed; hygiene/comparison-tool unit tests and API smoke test passed.
+- Fresh local clone: CMake configured and built the C++20 Release targets from pinned source dependencies. Fast CTest label, UI API smoke test and repository hygiene passed. The pinned third-party dependencies emit CMake compatibility warnings under the latest installed toolchain.
