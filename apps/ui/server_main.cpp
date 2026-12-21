@@ -72,7 +72,8 @@ int main(int argc, char** argv) {
             "/api/file", handle([&](const auto& req, auto& res) {
                 static const std::set<std::string> allowed{"summary.json",   "equity_curve.csv",
                                                            "weights.csv",    "trades.csv",
-                                                           "tax_ledger.csv", "rebalance_log.csv"};
+                                                           "tax_ledger.csv", "rebalance_log.csv",
+                                                           "limits_check.csv"};
                 std::string name = req.get_param_value("name");
                 if (!allowed.contains(name))
                     throw std::runtime_error("Unknown report file");

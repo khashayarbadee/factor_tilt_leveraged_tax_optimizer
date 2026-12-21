@@ -36,12 +36,18 @@ struct LogRow {
     int n_vars, n_rows;
     double violation, gamma;
 };
+// Beta against the index's own beta, and the largest industry gap, after one rebalance.
+struct LimitRow {
+    int date;
+    double index_beta, portfolio_beta, beta_gap, largest_industry_gap;
+};
 struct RunResult {
     std::vector<EquityRow> equity;
     std::vector<WeightRow> weights;
     std::vector<TradeRow> trades;
     std::vector<TaxRow> tax;
     std::vector<LogRow> log;
+    std::vector<LimitRow> limits;
     Json summary;
 };
 using ProgressFn = std::function<void(double, const std::string&)>;
@@ -61,6 +67,8 @@ Execution execute(Ledger&, int t, double nav, const Vec& target, bool liquidate 
 Json compute_metrics(const RunResult&, const Counters&, double initial, double max_loss);
 RunResult run_backtest(const Dataset&, const Config&, ProgressFn progress = {},
                        double tie_breaker = 1e-6);
+LimitRow limit_row(int day, const QpInputs& q, const Vec& w);
+Json limit_summary(const std::vector<LimitRow>& rows, const Config& cfg);
 void write_run(const RunResult&, const std::filesystem::path&);
 Json result_json(const RunResult&);
 } // namespace talsopt

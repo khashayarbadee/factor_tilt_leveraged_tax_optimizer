@@ -66,6 +66,14 @@ static Table log_table(const RunResult& r) {
              x.n_add, x.turnover, x.cost, x.ms1, x.ms2, x.n_vars, x.n_rows, x.violation, x.gamma}));
     return t;
 }
+static Table limits_table(const RunResult& r) {
+    Table t{{"date", "index_beta", "portfolio_beta", "beta_gap", "largest_industry_gap"},
+            Json::array()};
+    for (auto& x : r.limits)
+        t.second.push_back(Json::array({iso_from_days(x.date), x.index_beta, x.portfolio_beta,
+                                        x.beta_gap, x.largest_industry_gap}));
+    return t;
+}
 static void save_table(const std::filesystem::path& path, const Table& t) {
     CsvTable result{t.first, {}};
     for (auto& x : t.second) {
@@ -91,6 +99,7 @@ void write_run(const RunResult& r, const std::filesystem::path& out) {
     save_table(out / "trades.csv", trades_table(r));
     save_table(out / "tax_ledger.csv", tax_table(r));
     save_table(out / "rebalance_log.csv", log_table(r));
+    save_table(out / "limits_check.csv", limits_table(r));
     std::ofstream file(out / "summary.json", std::ios::binary);
     if (!file)
         throw std::runtime_error("Cannot create summary.json");
@@ -122,6 +131,7 @@ Json result_json(const RunResult& r) {
             {"equity", columns(equity_table(r), true)},
             {"tax_ledger", columns(tax_table(r))},
             {"weights_last", last},
-            {"rebalance_log", columns(log_table(r))}};
+            {"rebalance_log", columns(log_table(r))},
+            {"limits_check", columns(limits_table(r))}};
 }
 } // namespace talsopt

@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const groups=["Signal and tilt","Risk and exposure","Costs","Taxes","Run","Advanced"];
 const leverage={"100/0":[100,0],"130/30":[130,30],"150/50":[150,50],"200/100":[200,100],"250/150":[250,150],"Custom":null};
 let spec,defaults,dataset,config={},controls={},history=[],lastResult=null,lastJob=null,activeTab="Summary";
-const files=["summary.json","equity_curve.csv","weights.csv","trades.csv","tax_ledger.csv","rebalance_log.csv"];
+const files=["summary.json","equity_curve.csv","weights.csv","trades.csv","tax_ledger.csv","rebalance_log.csv","limits_check.csv"];
 const pct=x=>x===null||x===undefined?"—":(x*100).toFixed(2)+"%";
 const dollars=x=>Number(x).toLocaleString(undefined,{style:"currency",currency:"USD",maximumFractionDigits:0});
 async function api(path,body){

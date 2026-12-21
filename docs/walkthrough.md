@@ -75,7 +75,7 @@ Download an Excalidraw file and use the Excalidraw editor's open-file control. T
 
 ## 5. Files for quantitative review
 
-The command-line run writes six files. The Python dashboard exports them together as a ZIP. The C++ dashboard writes them to the selected local output root and provides individual download links.
+The command-line run writes seven files. The Python dashboard exports them together as a ZIP. The C++ dashboard writes them to the selected local output root and provides individual download links.
 
 | Output | Content |
 |---|---|
@@ -85,6 +85,7 @@ The command-line run writes six files. The Python dashboard exports them togethe
 | trades.csv | Executed trades, trading costs, recognized capital amounts and wash adjustments |
 | tax_ledger.csv | Period tax flows and cumulative net-loss ratio |
 | rebalance_log.csv | Objectives, solver status, tracking error and constraint checks |
+| limits_check.csv | At each rebalance: the index's beta, the portfolio's beta, their gap and the largest industry gap |
 
 Use `tools/compare_runs.py` to verify matching data folders or compare produced report folders. See [Cross-implementation checks](cross_check.md) and [Benchmarks](benchmarks.md) for the actual verification outcomes.
 

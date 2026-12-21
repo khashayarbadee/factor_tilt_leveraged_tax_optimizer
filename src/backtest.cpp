@@ -97,6 +97,7 @@ static void rebalance(const Dataset& ds, const Config& cfg, Ledger& ledger, RunR
                        static_cast<int>(std::count(r.signs.begin(), r.signs.end(), 1)),
                        static_cast<int>(std::count(r.signs.begin(), r.signs.end(), -1)), turn,
                        executed.cost, r.ms1, r.ms2, r.qp.n_vars, r.qp.n_rows, viol, r.gamma_used});
+    res.limits.push_back(limit_row(day, q, w));
 }
 static Json summarize(const Dataset& ds, const Config& cfg, const RunResult& res, const Json& pre,
                       const Json& post, double multiplier, const Json& te,
@@ -199,6 +200,7 @@ RunResult run_backtest(const Dataset& ds, const Config& partial, ProgressFn prog
     double elapsed =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     res.summary = summarize(ds, cfg, res, pre, post, m, te, warnings, elapsed);
+    res.summary["limits_check"] = limit_summary(res.limits, cfg);
     res.summary["solver_backend"] = "osqp-native";
     return res;
 }

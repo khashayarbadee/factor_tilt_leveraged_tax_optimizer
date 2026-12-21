@@ -72,6 +72,8 @@ The fixed $\epsilon=10^{-6}$ penalty resolves long/short indeterminacy. The solv
 | One-way turnover | $\frac12\sum_i g_i\le \tau$, except initial cash deployment |
 | ADV participation | $g_i\le \eta ADV_i/V_t$ |
 
+**Beta band and industry limit.** `exposure.beta_tol` (default 0.05) keeps the portfolio's beta within 0.05 of the benchmark's own beta on the date, so 0.95 to 1.05 when the benchmark beta is 1.00. `exposure.sector_active_max` (default 0.05) keeps each industry within 5% of portfolio value of its benchmark weight, up or down. Both are hard limits in every solve. `summary.json` reports `limits_check` (the allowed values, the largest gaps seen and the number of rebalances outside each limit, more than $10^{-5}$ past it) and `limits_check.csv` gives the values at each rebalance.
+
 An exposure preset such as 130/30 sets **upper bounds** on long and short books. Actual gross exposure depends on forecasts, risk, costs and feasible tax trades. Held positions retain their side during an individual rebalance, with closure followed by possible reopening on a later date.
 
 A financing spread adds $\Delta\,f_{\mathrm{fin}}\,z$ to the objective using $z\ge0$ and $z\ge\sum_i w_i-1$.

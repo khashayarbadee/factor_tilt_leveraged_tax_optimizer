@@ -40,3 +40,9 @@ C++20 calendar operations use the standard chrono civil-date conversion. The see
 - Documentation commit: e93984a
 - Full local doctest suite: 16 cases; both CTest labels passed; hygiene/comparison-tool unit tests and API smoke test passed.
 - Fresh local clone: CMake configured and built the C++20 Release targets from pinned source dependencies. Fast CTest label, UI API smoke test and repository hygiene passed. The pinned third-party dependencies emit CMake compatibility warnings under the latest installed toolchain.
+
+## Changes after version 0.1.0 (2026-12-21): bringing the engine up to date with the Python sister project
+
+Decisions, in the order they were made:
+
+1. **Beta band and industry limit.** Both inputs already existed with the defaults asked for: `exposure.beta_tol` 0.05 (portfolio beta within 0.05 of the benchmark's own beta, so 0.95 to 1.05 when that beta is 1.00) and `exposure.sector_active_max` 0.05 (each industry within 5% of its benchmark weight). The model was not changed. New: a `limits_check` block in `summary.json` and a `limits_check.csv` table with the benchmark beta, the portfolio beta, their gap and the largest industry gap after every rebalance, with tests. The Python project reports the same thing (same key and column names) in its monthly engine only; here it is in the daily engine too, because the daily engine was the only one at the time. A gap more than 1e-5 past its limit counts as outside it, as in Python.

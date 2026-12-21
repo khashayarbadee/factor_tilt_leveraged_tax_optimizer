@@ -88,7 +88,7 @@ bench/             git-ignored timing results
 
 ## Configuration and reports
 
-The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv` and `rebalance_log.csv`. The summary includes the numerical backend and diagnostics.
+The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv`, `rebalance_log.csv` and `limits_check.csv`. The summary includes the numerical backend, diagnostics and `limits_check`, which says whether the beta band and the industry limit held at every rebalance.
 
 For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution, with path sensitivity from heuristic signs and wash-sale decisions documented in the verification report.
 
