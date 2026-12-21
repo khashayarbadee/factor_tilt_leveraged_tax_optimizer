@@ -4,7 +4,7 @@ Research code for monthly or configurable single-period portfolio optimization w
 
 ![Dashboard](docs/img/dashboard.png)
 
-The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. The interfaces support long/short books from 100/0 to 250/150 (held at that size by default, or used as ceilings), custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
+The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. A separate monthly engine runs point-in-time data for an index whose members change, with mergers, spin-offs, special payments and delistings, and a dated factor risk model. The interfaces support long/short books from 100/0 to 250/150 (held at that size by default, or used as ceilings), custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
 
 The sister GitHub repository for the Python implementation is `factor_tilt_leveraged_tax_optimizer_py`.
 
@@ -13,6 +13,7 @@ The sister GitHub repository for the Python implementation is `factor_tilt_lever
 - [Step-by-step demonstration](docs/walkthrough.md)
 - [Mathematical formulation and worked examples](docs/model.md)
 - [CSV input schema and data preparation](docs/data_contract.md)
+- [Monthly engine: changing stock list, corporate actions and risk model](docs/monthly_engine.md)
 - [Cross-implementation verification](docs/cross_check.md)
 - [Performance measurements](docs/benchmarks.md)
 
@@ -54,6 +55,13 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The server listens on loopb
 .\build\Release\talsopt.exe run --data data/synth_small --config examples/base.json --out out/demo --set run.end_date=2016-12-08
 ```
 
+Monthly data with a changing stock list (see [the monthly engine](docs/monthly_engine.md)):
+
+```powershell
+.\build\Release\talsopt.exe gen-monthly --stocks 120 --months 60 --seed 42 --out data/monthly_synthetic
+.\build\Release\talsopt.exe run --data data/monthly_synthetic --set exposure.max_pos_long=0.08 --out out/monthly_demo
+```
+
 ### Verify the installation
 
 ```powershell
@@ -88,13 +96,13 @@ bench/             git-ignored timing results
 
 ## Configuration and reports
 
-The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv`, `rebalance_log.csv` and `limits_check.csv`. The summary includes the numerical backend, diagnostics and `limits_check`, which says whether the beta band and the industry limit held at every rebalance.
+The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv`, `rebalance_log.csv` and `limits_check.csv`; the monthly engine adds `corporate_actions.csv` and `risk_check.csv`. The summary includes the numerical backend, diagnostics and `limits_check`, which says whether the beta band and the industry limit held at every rebalance.
 
 For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution, with path sensitivity from heuristic signs and wash-sale decisions documented in the verification report.
 
 ## Scope and assumptions
 
-Fractional shares, a fixed universe and fixed benchmark share counts, daily complete prices and dividends, static factor covariance and specific risk, and immediate use of realized loss credits. Dynamic membership, corporate actions, detailed household tax rules, loss carryforwards and live order execution require further modeling. With `exposure.book_rule` set to `required` (the default) the long and short books are held at their configured sizes whenever the other limits allow; with `ceiling` they are upper limits only. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
+Both engines use fractional shares and immediate use of realized loss credits. The daily engine assumes a fixed universe and fixed benchmark share counts, daily complete prices and dividends, and static factor covariance and specific risk. The monthly engine handles a changing stock list, corporate actions and a dated risk model ([details and its own limits](docs/monthly_engine.md)). Detailed household tax rules, loss carryforwards and live order execution require further modeling. With `exposure.book_rule` set to `required` (the default) the long and short books are held at their configured sizes whenever the other limits allow; with `ceiling` they are upper limits only. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
 
 ## Research references
 

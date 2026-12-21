@@ -65,7 +65,9 @@ double Ledger::capital_tax_on(double gain, bool long_term, int day) {
     if (cfg["tax"]["investor_type"] != "lt_only")
         return r.st * gain;
     // A net short-term gain is taxed at the short-term rate; a net loss offsets long-term gains.
-    auto year_tax = [&r](double net) { return r.st * std::max(net, 0.) + r.lt * std::min(net, 0.); };
+    auto year_tax = [&r](double net) {
+        return r.st * std::max(net, 0.) + r.lt * std::min(net, 0.);
+    };
     double& net = st_net[calendar_year(day)];
     double before = net;
     net += gain;

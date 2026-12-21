@@ -1,6 +1,7 @@
 #include "talsopt/backtest.hpp"
 #include "talsopt/csv.hpp"
 #include "talsopt/dates.hpp"
+#include "talsopt/monthly.hpp"
 #include "talsopt/version.hpp"
 #include <algorithm>
 #include <chrono>
@@ -40,8 +41,10 @@ static void help() {
         << "talsopt " << kVersion
         << "\n"
            "  gen --preset tiny|small|medium|large --seed 42 --out data/demo [--ic-true 0.05]\n"
+           "  gen-monthly --stocks 120 --months 60 --seed 42 --out data/monthly_demo\n"
            "  validate-data --data data/demo\n"
            "  run --data data/demo --config examples/base.json --out out/demo [--set key=value]\n"
+           "      (a folder of monthly data runs the monthly engine)\n"
            "  bench [--preset small|medium|large|all] [--out bench/results_cpp.csv] [--data "
            "data/folder] [--repeats "
            "3]\n";
@@ -123,15 +126,32 @@ int main(int argc, char** argv) {
                                std::stod(a.get("--ic-true", "0.05")));
             write_dataset(ds, a.required("--out"));
             std::cout << "Generated " << ds.n() << " assets, " << ds.T() << " dates\n";
+        } else if (command == "gen-monthly") {
+            auto months = std::stoi(a.get("--months", "60"));
+            write_monthly_data(a.required("--out"), std::stoi(a.get("--stocks", "120")), months,
+                               std::stoull(a.get("--seed", "42")));
+            std::cout << "Generated " << months << " months in " << a.get("--out") << '\n';
         } else if (command == "validate-data") {
-            auto ds = load_dataset(a.required("--data"));
-            std::cout << "Valid: " << ds.n() << " assets, " << ds.T() << " dates\n";
+            if (is_monthly_folder(a.required("--data"))) {
+                auto data = load_monthly_data(a.get("--data"));
+                std::cout << "Valid: " << data.n() << " assets, " << data.T() << " months\n";
+            } else {
+                auto ds = load_dataset(a.required("--data"));
+                std::cout << "Valid: " << ds.n() << " assets, " << ds.T() << " dates\n";
+            }
         } else if (command == "run") {
             auto cfg = load_config(a.get("--config"), a.overrides);
-            auto ds = load_dataset(a.required("--data"));
-            auto res = run_backtest(ds, cfg);
-            write_run(res, a.required("--out"));
-            std::cout << res.summary["pre_liquidation"].dump(2) << '\n';
+            Json summary;
+            if (is_monthly_folder(a.required("--data"))) {
+                auto result = run_monthly_backtest(load_monthly_data(a.get("--data")), cfg);
+                write_monthly_run(result, a.required("--out"));
+                summary = result.run.summary;
+            } else {
+                auto res = run_backtest(load_dataset(a.get("--data")), cfg);
+                write_run(res, a.required("--out"));
+                summary = res.summary;
+            }
+            std::cout << summary["pre_liquidation"].dump(2) << '\n';
         } else if (command == "bench")
             bench(a);
         else

@@ -63,7 +63,8 @@ RunResult run_backtest(const Dataset& ds, const Config& partial, ProgressFn prog
         throw std::runtime_error("Backtest needs at least two trading dates");
     double initial = run["initial_nav"], gain = run["embedded_gain"], m = cfg["tilt"]["strength"];
     Ledger ledger(ds, cfg, first);
-    BenchmarkValue bench{initial, run["start_mode"] == "appreciated" ? initial / (1 + gain) : initial};
+    BenchmarkValue bench{initial,
+                         run["start_mode"] == "appreciated" ? initial / (1 + gain) : initial};
     Json te = nullptr, pre = nullptr, post = nullptr;
     std::vector<std::string> warnings;
     if (auto text = limit_warning(benchmark_weights(ds, first), cfg); !text.empty())

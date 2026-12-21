@@ -95,5 +95,8 @@ std::string percent(double value, int decimals);
 LimitRow limit_row(int day, const QpInputs& q, const Vec& w);
 Json limit_summary(const std::vector<LimitRow>& rows, const Config& cfg);
 void write_run(const RunResult&, const std::filesystem::path&);
+// One more CSV in a run folder: rows of strings and numbers, written like the other tables.
+void write_table(const std::filesystem::path& path, const std::vector<std::string>& header,
+                 const Json& rows);
 Json result_json(const RunResult&);
 } // namespace talsopt

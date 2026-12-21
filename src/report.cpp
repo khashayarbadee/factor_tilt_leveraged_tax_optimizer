@@ -92,6 +92,10 @@ static void save_table(const std::filesystem::path& path, const Table& t) {
     }
     write_csv(path, result);
 }
+void write_table(const std::filesystem::path& path, const std::vector<std::string>& header,
+                 const Json& rows) {
+    save_table(path, {header, rows});
+}
 void write_run(const RunResult& r, const std::filesystem::path& out) {
     std::filesystem::create_directories(out);
     save_table(out / "equity_curve.csv", equity_table(r));
