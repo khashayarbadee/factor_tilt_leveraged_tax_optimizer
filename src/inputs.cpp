@@ -1,4 +1,5 @@
 #include "talsopt/backtest.hpp"
+#include "talsopt/book.hpp"
 #include <algorithm>
 #include <cmath>
 namespace talsopt {
@@ -36,6 +37,7 @@ QpInputs build_qp_inputs(const Dataset& ds, const Config& cfg, const Ledger& led
     auto investor = cfg["tax"]["investor_type"].get<std::string>();
     int day = ds.dates[t];
     auto rates = ledger.rates(t);
+    double st_net = ledger.short_term_net(day);
     for (int i = 0; i < q.n; ++i) {
         q.w0[i] *= ds.px(t, i) / nav;
         q.sig.push_back(q.w0[i] > 0 ? 1 : (q.w0[i] < 0 ? -1 : 0));
@@ -50,8 +52,18 @@ QpInputs build_qp_inputs(const Dataset& ds, const Config& cfg, const Ledger& led
         for (auto& lot : ledger.book.lots(i)) {
             q.lot_asset.push_back(i);
             q.lot_v.push_back(lot.shares * ds.px(t, i) / nav);
-            q.lot_T.push_back(lot_tax_rate(lot, ds.px(t, i), day, rates, investor, flags.lookback));
+            q.lot_T.push_back(
+                lot_tax_rate(lot, ds.px(t, i), day, rates, investor, flags.lookback, st_net));
         }
+    }
+    if (e["book_rule"] == "required") {
+        auto sides = book_sides(q.w0, q.alpha, q.Ul, q.Us, q.cap, q.long_max, q.short_max,
+                                q.block_open_long, q.block_open_short, q.block_add);
+        q.block_open_long = std::move(sides.block_long);
+        q.block_open_short = std::move(sides.block_short);
+        q.exit_names = std::move(sides.exit_names);
+        q.long_min = q.long_max;
+        q.short_min = q.short_max;
     }
     return q;
 }

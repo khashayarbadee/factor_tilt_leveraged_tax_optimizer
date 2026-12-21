@@ -63,10 +63,35 @@ struct Execution {
     Vec weights;
     double cost = 0;
 };
-Execution execute(Ledger&, int t, double nav, const Vec& target, bool liquidate = false);
-Json compute_metrics(const RunResult&, const Counters&, double initial, double max_loss);
+// Linear and impact cost per asset, when the data has its own (monthly engine).
+struct TradeCosts {
+    Vec linear, impact;
+};
+Execution execute(Ledger&, int t, double nav, const Vec& target, bool liquidate = false,
+                  const TradeCosts* costs = nullptr);
+Json compute_metrics(const RunResult&, const Counters&, double initial, double max_loss,
+                     double periods_per_year = 252);
 RunResult run_backtest(const Dataset&, const Config&, ProgressFn progress = {},
                        double tie_breaker = 1e-6);
+// Shared by the daily and monthly engines (run_records.cpp).
+struct BenchmarkValue {
+    double value, basis, tax = 0;
+    void liquidate(const Ledger& ledger, int t) {
+        tax -= (value - basis) * ledger.rates(t).lt;
+    }
+};
+inline constexpr double kBookTol = .005; // a book this far below its required size is reported
+inline constexpr const char* kBookWarning = "book is short of the required";
+EquityRow equity_row(const Ledger& ledger, const BenchmarkValue& bench, int t, bool rebalance);
+TaxRow tax_row(const Ledger& ledger, int t, std::array<double, 7>& previous, double initial);
+void log_rebalance(RunResult& res, std::vector<std::string>& warnings, int day, QpInputs q,
+                   const RebalanceResult& r, const Vec& w, double cost, double te_exante);
+// Said up front when position limits cannot hold the required books; empty when they can.
+std::string limit_warning(const Vec& wb, const Config& cfg);
+Json run_summary(int n, const Json& meta, const Config& cfg, const RunResult& res, const Json& pre,
+                 const Json& post, double multiplier, const Json& te,
+                 const std::vector<std::string>& warnings, double elapsed);
+std::string percent(double value, int decimals);
 LimitRow limit_row(int day, const QpInputs& q, const Vec& w);
 Json limit_summary(const std::vector<LimitRow>& rows, const Config& cfg);
 void write_run(const RunResult&, const std::filesystem::path&);

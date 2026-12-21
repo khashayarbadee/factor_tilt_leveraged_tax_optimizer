@@ -105,6 +105,12 @@ Config resolve_config(const Json& partial, const std::vector<std::string>& overr
         throw std::runtime_error("Invalid configuration:" + errors);
     if (result["exposure"]["net_min"] > result["exposure"]["net_max"])
         throw std::runtime_error("net_min must be <= net_max");
+    const auto& e = result["exposure"];
+    double net = e["long_max"].get<double>() - e["short_max"].get<double>();
+    if (e["book_rule"] == "required" &&
+        !(e["net_min"].get<double>() - 1e-9 <= net && net <= e["net_max"].get<double>() + 1e-9))
+        throw std::runtime_error(
+            "A required book needs long_max - short_max between net_min and net_max");
     auto& run = result["run"];
     if (!run["start_date"].is_null() && !run["end_date"].is_null() &&
         run["start_date"] > run["end_date"])

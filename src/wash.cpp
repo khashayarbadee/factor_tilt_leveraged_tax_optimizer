@@ -21,8 +21,7 @@ OptFlags optimizer_flags(const Ledger& ledger, int i, int day) {
             f.lookback = true;
     return f;
 }
-double wash_on_close(Ledger& ledger, Lot& lot, double quantity, double loss, int day, double rate,
-                     bool was_lt) {
+double wash_on_close(Ledger& ledger, Lot& lot, double quantity, double loss, int day, bool was_lt) {
     if (!ledger.cfg["tax"]["wash_sale"].get<bool>())
         return quantity;
     int W = ledger.cfg["tax"]["wash_window_days"], hold = day - lot.acquire_day;
@@ -44,7 +43,7 @@ double wash_on_close(Ledger& ledger, Lot& lot, double quantity, double loss, int
     }
     if (remaining > 1e-10)
         ledger.loss_records.push_back(
-            {lot.asset, lot.is_short, day, remaining, loss, hold, was_lt, rate});
+            {lot.asset, lot.is_short, day, remaining, loss, hold, was_lt});
     return remaining;
 }
 void wash_on_open(Ledger& ledger, Lot& lot, int day) {
@@ -68,7 +67,8 @@ void wash_on_open(Ledger& ledger, Lot& lot, int day) {
             ledger.counters.lt_loss -= loss;
         else
             ledger.counters.st_loss -= loss;
-        double tax = r.rate_used * loss;
+        // The disallowed loss comes back as a gain dated at the sale that realized it.
+        double tax = ledger.capital_tax_on(loss, r.was_lt, r.sale_day);
         ledger.tax_account -= tax;
         ledger.counters.capital_tax += tax;
         ledger.counters.wash += loss;

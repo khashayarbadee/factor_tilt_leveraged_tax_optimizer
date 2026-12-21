@@ -37,7 +37,7 @@ function buildForm(){
   for(const group of groups){
     const d=section(group);
     if(group==="Risk and exposure"){
-      label(d,"leverage","Leverage preset");const s=options(d,Object.keys(leverage),"leverage","130/30");
+      label(d,"leverage","Leverage preset (long / short)");const s=options(d,Object.keys(leverage),"leverage","130/30");
       s.addEventListener("change",()=>{if(leverage[s.value]){controls["exposure.long_max"].element.value=leverage[s.value][0];controls["exposure.short_max"].element.value=leverage[s.value][1];}refresh();});
     }
     if(group==="Run"){

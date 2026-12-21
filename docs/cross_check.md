@@ -2,6 +2,8 @@
 
 The two programs use independent Python and C++ engines with a shared input/configuration contract and output schema.
 
+**Scope of the results below.** The tables were produced with version 0.1.0, when long and short books were ceilings. Both engines have since moved to required book sizes by default, full sales of closed positions, year-by-year netting for `lt_only` investors, a stage-2 rounding margin and the turnover-limit lift; the tables have not been re-run. A check of the C++ port on 2026-12-21 (small synthetic set, seed 42, first 756 dates, `base` and `ls_250_150` examples, Python with `--backend osqp`) gave identical first-rebalance weights and weights within $2\times10^{-6}$ for the first 7 (`ls_250_150`) and 24 (`base`) of 36 rebalances; after that the discrete stage-2 sign choice flips on one asset and the paths separate, as described in the [divergence note](divergence_note.md). The 100/0 replication run gave the same 2.46e-6 largest tracking error in both engines to six digits.
+
 ## Synthetic data agreement
 
 The generators use the same seed, xoshiro256** random stream, Box–Muller normal draws and documented draw order.

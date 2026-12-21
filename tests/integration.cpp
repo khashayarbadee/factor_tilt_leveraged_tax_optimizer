@@ -34,6 +34,12 @@ TEST_CASE("I1 benchmark replication and liquidation") {
     auto cfg = default_config();
     cfg["run"]["end_date"] = iso_from_days(ds.dates[251]);
     cfg["tilt"]["strength"] = 0;
+    // A required short book cannot copy the benchmark, so this check holds a 100/0 book.
+    cfg["exposure"]["long_max"] = 1.;
+    cfg["exposure"]["short_max"] = 0.;
+    // The required-book rows cost OSQP accuracy: at eps 1e-8 it stops at 2.5e-6 tracking error,
+    // as does the Python sister project's OSQP backend. A tighter tolerance reaches 1.5e-8.
+    cfg["solver"]["eps"] = 1e-10;
     cfg["tax"]["aversion"] = 0;
     cfg["tax"]["wash_sale"] = false;
     cfg["costs"]["spread_mult"] = 0;
@@ -56,6 +62,8 @@ TEST_CASE("Tracking error calibration") {
     auto cfg = default_config();
     cfg["tilt"]["mode"] = "te_target";
     cfg["tilt"]["te_target"] = .02;
+    cfg["exposure"]["long_max"] = 1.;
+    cfg["exposure"]["short_max"] = 0.;
     auto r = calibrate_tilt(ds, cfg, 0);
     CHECK(r.warning.empty());
     CHECK(std::abs(r.te - .02) <= 1e-4);

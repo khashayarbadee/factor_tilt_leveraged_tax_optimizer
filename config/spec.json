@@ -223,13 +223,27 @@
       "order": 16
     }
   },
+  "exposure.book_rule": {
+    "default": "required",
+    "type": "string",
+    "choices": [
+      "required",
+      "ceiling"
+    ],
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Leverage rule",
+      "widget": "radio",
+      "order": 47
+    }
+  },
   "exposure.long_max": {
     "default": 1.3,
     "type": "number",
     "min": 1,
     "ui": {
       "group": "Risk and exposure",
-      "label": "Maximum long exposure (%)",
+      "label": "Long book (%)",
       "widget": "number",
       "min": 100,
       "max": 500,
@@ -244,7 +258,7 @@
     "min": 0,
     "ui": {
       "group": "Risk and exposure",
-      "label": "Maximum short exposure (%)",
+      "label": "Short book (%)",
       "widget": "number",
       "min": 0,
       "max": 400,

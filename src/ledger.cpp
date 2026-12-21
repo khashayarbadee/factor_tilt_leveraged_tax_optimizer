@@ -35,6 +35,10 @@ Ledger::Ledger(const Dataset& data, const Config& configuration, int first)
             cash -= book.position_shares(i) * ds.px(first, i);
     }
 }
+Ledger::Ledger(const Dataset& data, const Config& configuration,
+               std::map<int, std::array<double, 3>> given)
+    : ds(data), cfg(configuration), cash(cfg["run"]["initial_nav"]), book(ds.n()),
+      schedule(std::move(given)), borrow_(borrow_vector(ds, cfg)) {}
 Vec Ledger::positions() const {
     Vec shares(ds.n());
     for (int i = 0; i < ds.n(); ++i)
@@ -50,6 +54,32 @@ double Ledger::nav(int t) const {
         value += book.position_shares(i) * ds.px(t, i);
     return value;
 }
+double Ledger::short_term_net(int day) const {
+    auto it = st_net.find(calendar_year(day));
+    return it == st_net.end() ? 0. : it->second;
+}
+double Ledger::capital_tax_on(double gain, bool long_term, int day) {
+    auto r = rates_for(day, cfg, schedule);
+    if (long_term)
+        return r.lt * gain;
+    if (cfg["tax"]["investor_type"] != "lt_only")
+        return r.st * gain;
+    // A net short-term gain is taxed at the short-term rate; a net loss offsets long-term gains.
+    auto year_tax = [&r](double net) { return r.st * std::max(net, 0.) + r.lt * std::min(net, 0.); };
+    double& net = st_net[calendar_year(day)];
+    double before = net;
+    net += gain;
+    return year_tax(before + gain) - year_tax(before);
+}
+void Ledger::realize(double gain, bool long_term, int day) {
+    if (gain >= 0)
+        (long_term ? counters.lt_gain : counters.st_gain) += gain;
+    else
+        (long_term ? counters.lt_loss : counters.st_loss) -= gain;
+    double tax = capital_tax_on(gain, long_term, day);
+    tax_account -= tax;
+    counters.capital_tax += tax;
+}
 void Ledger::accrue_interest_and_borrow(int t) {
     const auto& c = cfg["costs"];
     double rate = c["cash_rate_annual"], spread = c["financing_spread_annual"];
@@ -62,32 +92,43 @@ void Ledger::accrue_interest_and_borrow(int t) {
     counters.borrow_cost += fee;
 }
 void Ledger::apply_dividends(int t) {
-    auto r = rates(t);
+    Vec paid(ds.n());
+    for (int i = 0; i < ds.n(); ++i)
+        paid[i] = book.position_shares(i) * ds.div(t, i);
+    receive_dividends(paid, ds.dates[t]);
+}
+void Ledger::receive_dividends(const Vec& paid, int day) {
+    auto r = rates_for(day, cfg, schedule);
+    bool deduct = cfg["tax"]["deduct_short_dividends"].get<bool>();
     double tax = 0;
-    for (int i = 0; i < ds.n(); ++i) {
-        double paid = book.position_shares(i) * ds.div(t, i);
-        cash += paid;
-        if (paid > 0)
-            tax += paid * r.div;
-        else if (cfg["tax"]["deduct_short_dividends"].get<bool>())
-            tax += paid * r.st;
+    for (double x : paid) {
+        cash += x;
+        if (x > 0)
+            tax += x * r.div;
+        else if (deduct)
+            tax += x * r.st;
     }
     tax_account -= tax;
     counters.dividend_tax += tax;
 }
-void Ledger::close_position(int asset, double quantity, int t) {
-    double price = ds.px(t, asset);
-    int day = ds.dates[t];
-    auto r = rates(t);
+void Ledger::close_position(int asset, double quantity, int t, double price, int day) {
+    if (price < 0)
+        price = ds.px(t, asset);
+    if (day < 0)
+        day = ds.dates[t];
+    auto r = rates_for(day, cfg, schedule);
     auto policy = effective_policy(cfg), investor = cfg["tax"]["investor_type"].get<std::string>();
-    double remaining = std::min(std::abs(book.position_shares(asset)), std::max(0., quantity));
+    double held = std::abs(book.position_shares(asset));
+    double remaining = std::min(held, std::max(0., quantity));
+    bool everything = remaining >= held; // close every lot in full, free of rounding residue
     // Allocate every disposal before applying the back-looking wash rule.
     // Keep pointers valid until all remaining replacement lots have been adjusted.
     std::vector<std::pair<Lot*, double>> disposals;
-    for (auto* lot : order_lots(book.lots(asset), price, day, policy, r, investor)) {
-        if (remaining <= 1e-10)
+    for (auto* lot :
+         order_lots(book.lots(asset), price, day, policy, r, investor, short_term_net(day))) {
+        if (remaining <= 1e-10 && !everything)
             break;
-        double closed = std::min(remaining, lot->shares);
+        double closed = everything ? lot->shares : std::min(remaining, lot->shares);
         disposals.emplace_back(lot, closed);
         lot->shares -= closed;
         lot->capacity = std::min(lot->capacity, lot->shares);
@@ -97,26 +138,10 @@ void Ledger::close_position(int asset, double quantity, int t) {
         auto& lot = *pointer;
         double gain = gain_per_share(lot, price);
         bool lt = is_long_term(lot, day);
-        double tax = 0;
-        if (gain < 0) {
-            double rate = loss_rate(lot, day, r, investor);
-            double recognized = wash_on_close(*this, lot, closed, -gain, day, rate, lt);
-            double amount = -gain * recognized;
-            if (lt)
-                counters.lt_loss += amount;
-            else
-                counters.st_loss += amount;
-            tax = -rate * amount;
-        } else {
-            double amount = gain * closed;
-            if (lt)
-                counters.lt_gain += amount;
-            else
-                counters.st_gain += amount;
-            tax = (lt ? r.lt : r.st) * amount;
-        }
-        tax_account -= tax;
-        counters.capital_tax += tax;
+        if (gain < 0) // only the part not caught by the wash-sale rule
+            realize(gain * wash_on_close(*this, lot, closed, -gain, day, lt), lt, day);
+        else
+            realize(gain * closed, lt, day);
         cash += (lot.is_short ? -1 : 1) * price * closed;
     }
     book.remove_empty(asset);

@@ -64,7 +64,7 @@ The fixed $\epsilon=10^{-6}$ penalty resolves long/short indeterminacy. The solv
 
 | Limit | Mathematical form |
 |---|---|
-| Long and short books | $\sum l_i\le L_{\max},\ \sum c_i\le S_{\max}$ |
+| Long and short books | $\sum l_i\le L,\ \sum c_i\le S$ (see Book sizes) |
 | Net exposure | $n_{\min}\le \sum w_i\le n_{\max}$ |
 | Beta | $\lvertX_{\mathrm{market}}^\mathsf{T}(w-w_b)\rvert\le \beta_{\mathrm{tol}}$ |
 | Sector active weights | $\lvert\sum_{i\in s}(w_i-w_{b,i})\rvert\le b_{\mathrm{sector}}$ |
@@ -74,7 +74,16 @@ The fixed $\epsilon=10^{-6}$ penalty resolves long/short indeterminacy. The solv
 
 **Beta band and industry limit.** `exposure.beta_tol` (default 0.05) keeps the portfolio's beta within 0.05 of the benchmark's own beta on the date, so 0.95 to 1.05 when the benchmark beta is 1.00. `exposure.sector_active_max` (default 0.05) keeps each industry within 5% of portfolio value of its benchmark weight, up or down. Both are hard limits in every solve. `summary.json` reports `limits_check` (the allowed values, the largest gaps seen and the number of rebalances outside each limit, more than $10^{-5}$ past it) and `limits_check.csv` gives the values at each rebalance.
 
-An exposure preset such as 130/30 sets **upper bounds** on long and short books. Actual gross exposure depends on forecasts, risk, costs and feasible tax trades. Held positions retain their side during an individual rebalance, with closure followed by possible reopening on a later date.
+### Book sizes
+
+`exposure.book_rule` decides what `long_max` $=L$ and `short_max` $=S$ mean.
+
+- `required` (default): a 130/30 setting holds 130% long and 30% short. The upper limits stay hard. The lower limits $\sum l_i\ge L-u_L$ and $\sum c_i\ge S-u_S$ use shortfalls $u_L,u_S\ge0$ that cost 10 per unit of NAV, far above any trading cost, tax or risk trade-off. The books are met whenever the other limits allow it. Otherwise the rebalance still solves, gets as close as it can and logs a warning (`counts.book_short` in the summary). A configuration with $L-S$ outside the net exposure limits is rejected.
+- `ceiling`: $L$ and $S$ are upper limits only. The optimizer may use less, often with no short book at all.
+
+Held positions keep their side during an individual rebalance, with closure followed by possible reopening on a later date. Under the required rule a flat asset may also open on one side only, so the two books cannot be filled with offsetting positions in the same asset. New shorts go to the lowest forecasts: the short book's share of gross exposure, $S/(L+S)$ of the names, widened or narrowed when per-asset limits make room scarce. When the holdings leave no room for a book, as in an appreciated long-only start, the lowest-forecast holdings carry a penalty of 5 per unit of weight so that they are sold, and they can be opened on the other side at a later rebalance. This side rule is a heuristic, not an exact mixed-integer solution.
+
+When the other limits can only be met by trading more than the turnover limit, a rebalance that would otherwise fail is solved again without the turnover limit for that rebalance only, and the warning says so (`counts.turnover_limit_lifted` in the monthly engine).
 
 A financing spread adds $\Delta\,f_{\mathrm{fin}}\,z$ to the objective using $z\ge0$ and $z\ge\sum_i w_i-1$.
 
@@ -118,7 +127,7 @@ r_{ij}^{\rm gain}=\begin{cases}(P_i-b_{ij})/P_i & \text{long}\\
  (b_{ij}-P_i)/P_i & \text{short}.\end{cases}
 $$
 
-The lot coefficient $T_{ij}=r_{ij}^{\rm gain}\times r_{\rm tax}$ can be negative. A long lot becomes long-term after more than 365 calendar days in this model. Short covers use the short-term rate. A full-offset investor can use losses immediately at their corresponding rate. The long-term-only investor values short-term losses at the long-term rate.
+The lot coefficient $T_{ij}=r_{ij}^{\rm gain}\times r_{\rm tax}$ can be negative. A long lot becomes long-term after more than 365 calendar days in this model. Short covers use the short-term rate. A full-offset investor can use losses immediately at their corresponding rate. The long-term-only investor first nets short-term gains against short-term losses within each calendar year at the short-term rate, and only a net short-term loss is valued at the long-term rate. The ledger books the change in that year's tax at each sale, so the order of sales within a year does not matter. A wash sale that later disallows a loss reverses it in the year of the sale that realized it. The optimizer uses the marginal rate implied by the year-to-date net; it does not model one rebalance taking that net through zero.
 
 The least-tax-first-out (LTFO) policy disposes of lots with the lowest dollar tax rate first. The tax-aware QP assumes this policy. Highest-basis-first (HIFO, reversed for shorts) and FIFO are available with tax-agnostic optimization. Auto uses LTFO for positive tax aversion and HIFO for zero tax aversion.
 
@@ -149,11 +158,11 @@ The optimizer uses conservative flags. An unmatched prior loss can block adding 
 
 ### Two-stage relaxation
 
-Loss credits make the objective of signed net trades piecewise and potentially nonconvex. The relaxed QP permits additions and reductions of the same asset. Stage 1 gives an objective lower bound. For assets with negative lot tax coefficients, choose the dominant direction from total closed quantity versus additions. Stage 2 fixes that direction, resolves the QP and records its objective. The second objective should satisfy $F_2\ge F_1-10^{-9}$.
+Loss credits make the objective of signed net trades piecewise and potentially nonconvex. The relaxed QP permits additions and reductions of the same asset. Stage 1 gives an objective lower bound. For assets with negative lot tax coefficients, choose the dominant direction from total closed quantity versus additions. Stage 2 fixes that direction, resolves the QP and records its objective. The second objective should satisfy $F_2\ge F_1-10^{-7}\max(1,\lvert F_1\rvert)$; the margin covers solver rounding.
 
 A failed second solve triggers a retry with signs fixed only when the relaxed net quantity exceeds $10^{-4}$ in absolute NAV weight. The stage-1 solution may be used as a logged fallback. A failed stage-1 solve holds current weights. When tax aversion is zero, compact mode aggregates the position into one pseudo-lot and solves once. The daily tax ledger remains active.
 
-Execute only net trades $u_i=w_i-w_{0,i}$, ignore absolute dollar amounts below $1, then process reductions before additions.
+Execute only net trades $u_i=w_i-w_{0,i}$. A target position worth less than \$1 (or a millionth of NAV) counts as zero and is sold out in full, leaving no residual shares. Other trades below \$1 are ignored. Reductions are processed before additions.
 
 ## 4. Calibration and tracking error
 

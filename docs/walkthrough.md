@@ -14,7 +14,7 @@ Use the installation and launch commands in [README](../README.md). In the local
 
 ![Dashboard example](img/dashboard.png)
 
-The 130/30 setting permits long and short book weights of up to 130% and 30%. The optimizer may choose smaller exposures. Increase tilt strength or change risk aversion to explore how the risk-adjusted forecast affects gross exposure.
+The 130/30 setting holds 130% long and 30% short. Choose the **ceiling** leverage rule to treat those figures as upper limits and let the optimizer use less.
 
 ## 2. Read the output
 
@@ -33,7 +33,7 @@ The 130/30 setting permits long and short book weights of up to 130% and 30%. Th
 
 Tax alpha measures after-tax excess CAGR minus pre-tax excess CAGR. A positive value indicates that tax cash flows improve relative performance for the simulated investor. The tax account is segregated from portfolio positions, so a tax credit raises after-tax wealth through that account.
 
-The optimizer warnings and status field identify a relaxed fallback, a failed solve, or the remaining tracking-error-cap violation. Review these flags alongside the exposure/turnover results. Positive net capital losses represent losses recognized by the simulator and available for the assumed offset treatment.
+The optimizer warnings and status field identify a relaxed fallback, a failed solve, the remaining tracking-error-cap violation, a book short of its required size, or a rebalance where the turnover limit was lifted. Review these flags alongside the exposure/turnover results. Positive net capital losses represent losses recognized by the simulator and available for the assumed offset treatment.
 
 ## 3. Reproduce the experiment from the command line
 
@@ -42,9 +42,9 @@ From the repository root, use the CLI executable or the Python module to generat
 Examples:
 
 - examples/base.json — defaults.
-- examples/long_only_100_0.json — long-only exposure ceiling.
-- examples/ls_130_30.json — moderate long/short ceiling.
-- examples/ls_250_150.json — larger gross exposure ceiling and a stronger tilt.
+- examples/long_only_100_0.json — long-only book.
+- examples/ls_130_30.json — moderate long/short book.
+- examples/ls_250_150.json — larger book, a stronger tilt, and wider position limits so it fits 50 assets.
 - examples/pilot.json — a local dataset example using the optional calendar-year tax schedule.
 
 The same config can run in both repositories. Use dotted overrides, e.g. `--set tax.aversion=0` or `--set run.rebalance_days=5`. JSON rates are decimals; slider labels display percentages. The Python CLI's `--backend osqp` enables matched sparse-matrix comparisons.

@@ -14,7 +14,22 @@ struct QpInputs {
     std::optional<double> turnover_max;
     Ints sector;
     std::vector<bool> block_add, block_open_long, block_open_short;
+    // Required book sizes; 0 leaves long_max and short_max as ceilings only.
+    double long_min = 0, short_min = 0;
+    // Holdings to sell to make room for the other book; empty means none.
+    std::vector<bool> exit_names;
+    bool required() const {
+        return long_min > 0 || short_min > 0;
+    }
 };
+// Cost per unit of NAV for missing a required book size. It is far above any trading cost,
+// tax or risk trade-off, so the books are met whenever the other limits allow it.
+inline constexpr double kBookPenalty = 10.0;
+// Cost per unit of NAV of a holding marked to be sold to free room for the other book.
+inline constexpr double kExitPenalty = 5.0;
+// Said when the other limits could only be met by trading more than the turnover limit.
+inline constexpr const char* kTurnoverLifted =
+    "turnover limit lifted to bring the portfolio back inside its limits";
 struct CscMatrix {
     int rows = 0, cols = 0;
     Vec data;
@@ -26,7 +41,7 @@ struct QpData {
     double constant = 0;
 };
 struct VarMap {
-    int w, g, y, a, p, m, s, z, total;
+    int w, g, y, a, p, m, s, z, u, total; // u: shortfalls of the long and short books
 };
 struct QpResult {
     std::string status = "other";
@@ -53,4 +68,6 @@ struct RebalanceResult {
     std::string warning;
 };
 RebalanceResult optimize_rebalance(const QpInputs& in, const Config& cfg);
+// Stage 2 restricts stage 1, so a lower stage-2 objective beyond solver rounding means failure.
+bool breaks_bound(double second, double first);
 } // namespace talsopt

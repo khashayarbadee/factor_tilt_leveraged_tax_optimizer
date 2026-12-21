@@ -1,5 +1,7 @@
 # Benchmarks
 
+These timings were measured with version 0.1.0, when 130/30 was a ceiling. They have not been re-run for later changes.
+
 ## Protocol
 
 Seed 42, first 504 trading dates (24 scheduled monthly rebalances). Appreciated benchmark start with 50% embedded gain, 130/30 exposure ceilings, wash-sale rules on. Tax aversion 0 in agnostic mode and 1 in aware mode. Each row records the fastest of three complete runs. Data generation or loading is timed separately; total time includes the backtest, risk inputs, optimization, accounting and report-construction overhead. Solver milliseconds include formulation and solve time. The recorded timings are a local measurement and can vary with system workload.

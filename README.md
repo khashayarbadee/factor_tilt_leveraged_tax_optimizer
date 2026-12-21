@@ -4,7 +4,7 @@ Research code for monthly or configurable single-period portfolio optimization w
 
 ![Dashboard](docs/img/dashboard.png)
 
-The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. The interfaces support leverage ceilings from 100/0 to 250/150, custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
+The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. The interfaces support long/short books from 100/0 to 250/150 (held at that size by default, or used as ceilings), custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
 
 The sister GitHub repository for the Python implementation is `factor_tilt_leveraged_tax_optimizer_py`.
 
@@ -94,7 +94,7 @@ For paired runs, Python's direct OSQP backend uses the same sparse variable and 
 
 ## Scope and assumptions
 
-Fractional shares, a fixed universe and fixed benchmark share counts, daily complete prices and dividends, static factor covariance and specific risk, and immediate use of realized loss credits. Dynamic membership, corporate actions, detailed household tax rules, loss carryforwards and live order execution require further modeling. Exposure values are ceilings. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
+Fractional shares, a fixed universe and fixed benchmark share counts, daily complete prices and dividends, static factor covariance and specific risk, and immediate use of realized loss credits. Dynamic membership, corporate actions, detailed household tax rules, loss carryforwards and live order execution require further modeling. With `exposure.book_rule` set to `required` (the default) the long and short books are held at their configured sizes whenever the other limits allow; with `ceiling` they are upper limits only. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
 
 ## Research references
 

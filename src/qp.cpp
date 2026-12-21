@@ -43,15 +43,9 @@ class SparseBuilder {
 };
 VarMap make_varmap(const QpInputs& q) {
     int n = q.n, k = q.k, L = static_cast<int>(q.lot_v.size());
-    return {0,
-            n,
-            2 * n,
-            2 * n + k,
-            3 * n + k,
-            4 * n + k,
-            5 * n + k,
-            5 * n + k + L,
-            5 * n + k + L + (q.fin_spread > 0 ? 1 : 0)};
+    int u = 5 * n + k + L + (q.fin_spread > 0 ? 1 : 0);
+    return {0, n, 2 * n, 2 * n + k, 3 * n + k, 4 * n + k, 5 * n + k, 5 * n + k + L, u,
+            u + (q.required() ? 2 : 0)};
 }
 using Terms = std::vector<std::pair<int, double>>;
 struct MatrixBuilder {
@@ -128,6 +122,12 @@ static void inequalities(const QpInputs& q, const VarMap& v, MatrixBuilder& b) {
         net.emplace_back(v.z, -1);
         b.row(-inf, 1, net);
     }
+    if (q.required()) {
+        longs.emplace_back(v.u, 1);
+        shorts.emplace_back(v.u + 1, 1);
+        b.row(q.long_min, inf, longs);
+        b.row(q.short_min, inf, shorts);
+    }
 }
 static void bounds(const QpInputs& q, const VarMap& v, const Ints& signs, MatrixBuilder& b) {
     Vec lo(v.total, 0), hi(v.total, inf);
@@ -169,6 +169,12 @@ QpData build_qp_data(const QpInputs& q, const Ints& signs) {
         P.add(v.y + r, v.y + r, q.delta * q.gamma * q.sigma[r]);
     for (int j = 0; j < static_cast<int>(q.lot_v.size()); ++j)
         d.linear[v.s + j] = q.gamma_tax * q.lot_T[j];
+    if (!q.exit_names.empty())
+        for (int i = 0; i < q.n; ++i)
+            if (q.exit_names[i])
+                d.linear[v.w + i] += kExitPenalty * q.sig[i];
+    if (q.required())
+        d.linear[v.u] = d.linear[v.u + 1] = kBookPenalty;
     if (q.fin_spread > 0)
         d.linear[v.z] = q.delta * q.fin_spread;
     equalities(q, v, A);

@@ -6,13 +6,13 @@ namespace talsopt {
 static double mean(const Vec& v) {
     return v.empty() ? 0 : std::accumulate(v.begin(), v.end(), 0.) / v.size();
 }
-static double annual_vol(const Vec& returns) {
+static double annual_vol(const Vec& returns, double periods_per_year) {
     if (returns.size() < 2)
         return 0;
     double avg = mean(returns), sum = 0;
     for (double r : returns)
         sum += (r - avg) * (r - avg);
-    return std::sqrt(252 * sum / (returns.size() - 1));
+    return std::sqrt(periods_per_year * sum / (returns.size() - 1));
 }
 static Json cagr(double end, double initial, double years) {
     return end > 0 && years > 0 ? Json(std::pow(end / initial, 1 / years) - 1) : Json(nullptr);
@@ -20,9 +20,10 @@ static Json cagr(double end, double initial, double years) {
 static Json diff(const Json& a, const Json& b) {
     return a.is_null() || b.is_null() ? Json(nullptr) : Json(a.get<double>() - b.get<double>());
 }
-Json compute_metrics(const RunResult& res, const Counters& c, double initial, double max_loss) {
+Json compute_metrics(const RunResult& res, const Counters& c, double initial, double max_loss,
+                     double periods_per_year) {
     const auto& e = res.equity;
-    double years = (e.size() - 1) / 252.;
+    double years = (e.size() - 1) / periods_per_year;
     Vec returns, active, nav, longw, shortw, net;
     double peak = initial, drawdown = 0, gross = 0;
     for (std::size_t i = 0; i < e.size(); ++i) {
@@ -46,7 +47,7 @@ Json compute_metrics(const RunResult& res, const Counters& c, double initial, do
     auto pre = cagr(end.nav_pre, initial, years), post = cagr(end.after_tax_value, initial, years);
     auto bp = cagr(end.bench_pre, initial, years), ba = cagr(end.bench_after, initial, years);
     auto excess = diff(pre, bp), excess_after = diff(post, ba);
-    double te = annual_vol(active), denom = mean(nav) * years;
+    double te = annual_vol(active, periods_per_year), denom = mean(nav) * years;
     return {{"cagr_pretax", pre},
             {"cagr_aftertax", post},
             {"cagr_bench_pretax", bp},
@@ -54,7 +55,7 @@ Json compute_metrics(const RunResult& res, const Counters& c, double initial, do
             {"excess_pretax", excess},
             {"excess_aftertax", excess_after},
             {"tax_alpha", diff(excess_after, excess)},
-            {"vol_pretax", annual_vol(returns)},
+            {"vol_pretax", annual_vol(returns, periods_per_year)},
             {"tracking_error_realized", te},
             {"info_ratio_pretax",
              te > 0 && !excess.is_null() ? Json(excess.get<double>() / te) : Json(nullptr)},
