@@ -70,9 +70,8 @@ Checked on 2026-12-20 against Python's OSQP backend, with both engines reading t
 | Stage-2 fallbacks | 1 | 5 | 0 |
 | Turnover limit lifted | 21 | 17 | 0 |
 | Months outside the industry limit | 2 (the held months) | 2 | 0 |
-| Run time (the two OSQP runs side by side on one machine) | 29 min | 32 min | 94 s, alone |
 
-From the fourth rebalance the three paths separate, as on the made-up data. Over the 31 years the pre-tax CAGR of the two OSQP runs differs by 0.35 percentage points, and each differs from the Clarabel run by 0.7 to 1.0 points; realized tracking error differs by up to 0.3 points. These are differences between equally valid solver paths, not errors, and they are as large as some effects a study might want to measure: paper results should come from one engine and solver, with the others used as checks. On these data OSQP at `solver.eps` 1e-8 is slow and fails on two months that Clarabel solves; both engines hold the portfolio in those months, which leaves it up to about 1% of its value outside a limit (an industry, or the long book after the month's price moves).
+From the fourth rebalance the three paths separate, as on the made-up data. Over the 31 years the pre-tax CAGR of the two OSQP runs differs by 0.35 percentage points, and each differs from the Clarabel run by 0.7 to 1.0 points; realized tracking error differs by up to 0.3 points. These are differences between equally valid solver paths, not errors, and they are as large as some effects a study might want to measure: paper results should come from one engine and solver, with the others used as checks. On these data OSQP at `solver.eps` 1e-8 fails on two months that Clarabel solves; both engines hold the portfolio in those months, which leaves it up to about 1% of its value outside a limit (an industry, or the long book after the month's price moves). Run times were not compared: the machine was busy with other work during these runs.
 
 ## Reproduce
 
