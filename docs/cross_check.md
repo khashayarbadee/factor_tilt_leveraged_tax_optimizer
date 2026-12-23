@@ -86,6 +86,8 @@ Checked on 2026-12-23 against Python's OSQP backend on the same Python-made data
 
 From the fourth rebalance the tilted paths separate, as before: the stage-1 objective agrees to about $10^{-9}$, within the solver's tolerance, and that is enough to change which side the stage-2 step puts a stock on. The tracking-error limit and the pinned exposure need the Clarabel solver in both projects, so they were not compared.
 
+How closely OSQP agrees with Clarabel, why tighter OSQP settings do not stop the paths separating, and why OSQP fails two months of 2006 on the real data: [solver_agreement_osqp_vs_clarabel.md](solver_agreement_osqp_vs_clarabel.md).
+
 ## Reproduce
 
 Generate identical synthetic data or use the same local data directory in the two engines. From Python:

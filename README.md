@@ -15,6 +15,7 @@ The sister GitHub repository for the Python implementation is `factor_tilt_lever
 - [CSV input schema and data preparation](docs/data_contract.md)
 - [Monthly engine: changing stock list, corporate actions and risk model](docs/monthly_engine.md)
 - [Cross-implementation verification](docs/cross_check.md)
+- [How closely OSQP and Clarabel agree](docs/solver_agreement_osqp_vs_clarabel.md)
 - [Performance measurements](docs/benchmarks.md)
 
 ## C++ implementation
@@ -98,7 +99,7 @@ bench/             git-ignored timing results
 
 The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv`, `rebalance_log.csv` and `limits_check.csv`; the monthly engine adds `corporate_actions.csv`, `risk_check.csv` and `monthly_path.csv` (one row per month, from which `summary.json` scores after-tax results on the compounded basis used in published studies). The summary includes the numerical backend, diagnostics and `limits_check`, which says whether the beta band and the industry limit held at every rebalance.
 
-For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution, with path sensitivity from heuristic signs and wash-sale decisions documented in the verification report.
+For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution. For one optimization the two solvers agree to about $10^{-6}$ at the default tolerance and $10^{-9}$ at the tightest; whole backtests still separate after a few rebalances, because the buy-or-sell choice for stocks the first step left untouched is decided by rounding noise ([details](docs/solver_agreement_osqp_vs_clarabel.md)). This engine has no Clarabel backend, so it refuses the two settings that need one (the tracking-error limit and the pinned signal exposure), as Python's OSQP option does.
 
 ## Scope and assumptions
 
