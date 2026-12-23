@@ -76,6 +76,7 @@ RunResult run_backtest(const Dataset&, const Config&, ProgressFn progress = {},
 // Shared by the daily and monthly engines (run_records.cpp).
 struct BenchmarkValue {
     double value, basis, tax = 0;
+    double dividend_tax = 0; // running total of the dividend tax it paid
     void liquidate(const Ledger& ledger, int t) {
         tax -= (value - basis) * ledger.rates(t).lt;
     }

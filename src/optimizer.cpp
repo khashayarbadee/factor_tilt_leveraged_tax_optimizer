@@ -112,6 +112,16 @@ static RebalanceResult one_solve(const QpInputs& q, const Config& cfg) {
             signs,     second,   q.gamma,         first.solve_ms,
             ms2,       {}};
 }
+double holding_horizon(const Config& cfg, double period_years) {
+    const auto& years = cfg["risk"]["horizon_years"];
+    return years.is_null() ? period_years : years.get<double>();
+}
+std::optional<double> te_limit(const Config& cfg) {
+    if (cfg["tilt"]["limit_te_at_target"].get<bool>())
+        return cfg["tilt"]["te_target"].get<double>();
+    const auto& limit = cfg["risk"]["te_limit"];
+    return limit.is_null() ? std::nullopt : std::optional<double>(limit.get<double>());
+}
 RebalanceResult optimize_rebalance(const QpInputs& in, const Config& cfg) {
     auto q = in;
     auto r = one_solve(q, cfg);

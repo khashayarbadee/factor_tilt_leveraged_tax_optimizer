@@ -6,6 +6,7 @@
 #include <limits>
 #include <numeric>
 #include <set>
+#include <stdexcept>
 
 namespace talsopt {
 static constexpr double inf = std::numeric_limits<double>::infinity();
@@ -187,6 +188,12 @@ QpData build_qp_data(const QpInputs& q, const Ints& signs) {
     return d;
 }
 QpResult solve_qp(const QpInputs& q, const Ints& signs, double eps, int max_iter) {
+    // A quadratic constraint, and the exposure rows, are left to the clarabel solver, as in the
+    // Python sister project's OSQP backend.
+    if (q.te_limit)
+        throw std::runtime_error("A tracking-error limit needs the clarabel solver");
+    if (q.exposure_target)
+        throw std::runtime_error("A pinned signal exposure needs the clarabel solver");
     auto start = std::chrono::steady_clock::now();
     auto data = build_qp_data(q, signs);
     auto v = make_varmap(q);

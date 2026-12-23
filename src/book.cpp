@@ -6,7 +6,7 @@ namespace talsopt {
 BookSides book_sides(const Vec& w0, const Vec& alpha, const Vec& Ul, const Vec& Us,
                      const Vec& cap, double long_size, double short_size,
                      const std::vector<bool>& block_long, const std::vector<bool>& block_short,
-                     const std::vector<bool>& block_add) {
+                     const std::vector<bool>& block_add, std::optional<double> zone_share) {
     const int n = static_cast<int>(w0.size());
     std::vector<bool> flat(n), held_long(n), held_short(n);
     Vec most_long(n, 0), most_short(n, 0);
@@ -33,7 +33,8 @@ BookSides book_sides(const Vec& w0, const Vec& alpha, const Vec& Ul, const Vec& 
     if (short_size > 0) {
         // Start with the short book's share of gross exposure, taken from the bottom.
         // nearbyint rounds half to even, like the Python round().
-        int zone = static_cast<int>(std::nearbyint(n * short_size / (long_size + short_size)));
+        double share = zone_share ? *zone_share : short_size / (long_size + short_size);
+        int zone = static_cast<int>(std::nearbyint(n * share));
         double room = 0, long_room = 0;
         for (int i = 0; i < n; ++i) {
             if (held_short[i])

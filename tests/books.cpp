@@ -3,9 +3,12 @@
 #include "talsopt/backtest.hpp"
 #include "talsopt/book.hpp"
 #include "talsopt/dates.hpp"
+#include <algorithm>
 #include <cmath>
 #include <doctest/doctest.h>
+#include <functional>
 using namespace talsopt;
+using doctest::Approx;
 static Dataset priced_days(Ints days, Vec prices) {
     auto d = generate("tiny");
     d.dates = days;
@@ -133,4 +136,89 @@ TEST_CASE("Solver rounding does not trigger the fallback") {
     CHECK_FALSE(breaks_bound(-250 - 1e-5, -250)); // relative to the objective's size
     CHECK(breaks_bound(-3e-3 - 1e-6, -3e-3));
     CHECK(breaks_bound(-250 - 1e-3, -250));
+}
+TEST_CASE("A wider short zone lets more stocks open short") {
+    const int n = 40;
+    std::vector<bool> none(n, false);
+    Vec alpha(n);
+    for (int i = 0; i < n; ++i)
+        alpha[i] = i;
+    auto short_only = [&](std::optional<double> share) {
+        auto s = book_sides(Vec(n, 0), alpha, Vec(n, .1), Vec(n, .05), Vec(n, 1.), 1.3, .3, none,
+                            none, none, share);
+        Ints out;
+        for (int i = 0; i < n; ++i)
+            if (s.block_long[i] && !s.block_short[i])
+                out.push_back(i);
+        return out;
+    };
+    auto plain = short_only(std::nullopt), wide = short_only(.5);
+    CHECK(wide.size() > plain.size());
+    for (int i : plain)
+        CHECK(std::find(wide.begin(), wide.end(), i) != wide.end());
+    CHECK(wide.back() < n / 2 + 1); // still the lowest forecasts only
+}
+TEST_CASE("A tax-blind optimizer can ignore wash sales") {
+    auto ds = priced_days({0, 40, 69, 71}, {100, 80, 80, 80});
+    auto cfg = default_config();
+    cfg["tax"]["aversion"] = 0;
+    Ledger ledger(ds, cfg);
+    ledger.open_position(0, 100, 0);
+    ledger.close_position(0, 100, 1);
+    cfg["tax"]["wash_sale_avoidance"] = "when_tax_aware";
+    auto f = optimizer_flags(ledger, 0, 69);
+    CHECK_FALSE((f.block_add || f.block_open_long || f.block_open_short || f.lookback));
+    cfg["tax"]["aversion"] = 1;
+    f = optimizer_flags(ledger, 0, 69);
+    CHECK((!f.block_add && f.block_open_long && !f.block_open_short && !f.lookback));
+}
+TEST_CASE("Holding horizon and tracking-error limit reach the optimizer") {
+    auto ds = generate("small");
+    auto plain = resolve_config(Json::object());
+    auto yearly = resolve_config(
+        {{"risk", {{"horizon_years", 1}}}, {"tilt", {{"limit_te_at_target", true}}}});
+    Ledger ledger(ds, plain);
+    auto alpha = alpha_vector(ds, plain, 0, 1);
+    auto q = build_qp_inputs(ds, plain, ledger, 0, ledger.nav(0), alpha, true);
+    CHECK(q.delta == Approx(plain["run"]["rebalance_days"].get<double>() / 252));
+    CHECK_FALSE(q.te_limit);
+    Ledger other(ds, yearly);
+    q = build_qp_inputs(ds, yearly, other, 0, ledger.nav(0), alpha, true);
+    CHECK(q.delta == 1);
+    REQUIRE(q.te_limit);
+    CHECK(*q.te_limit == yearly["tilt"]["te_target"].get<double>());
+}
+static std::string message_of(const std::function<void()>& action) {
+    try {
+        action();
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return {};
+}
+TEST_CASE("Lowest cost per trade, and settings the daily engine refuses") {
+    auto ds = generate("small");
+    auto kappa = kappa_vector(ds, resolve_config({{"costs", {{"min_cost_bps", 4}}}}));
+    CHECK(*std::min_element(kappa.begin(), kappa.end()) >= 4e-4 - 1e-12);
+    for (Json bad : {Json{{"tax", {{"savings_growth", "strategy"}}}},
+                     Json{{"tilt", {{"mode", "exposure"}, {"exposure", .3}}}},
+                     Json{{"run", {{"start_mode", "aged"}}}}})
+        CHECK(message_of([&] { run_backtest(ds, bad); }).find("monthly engine only") !=
+              std::string::npos);
+}
+TEST_CASE("OSQP refuses a tracking-error limit and a pinned exposure, as in Python") {
+    auto ds = generate("small");
+    auto cfg = resolve_config(Json::object());
+    Ledger ledger(ds, cfg);
+    auto q = build_qp_inputs(ds, cfg, ledger, 0, ledger.nav(0), alpha_vector(ds, cfg, 0, 1), true);
+    Ints signs(q.n, 0);
+    auto limited = q;
+    limited.te_limit = .05;
+    CHECK(message_of([&] { solve_qp(limited, signs, 1e-8, 1000); }) ==
+          "A tracking-error limit needs the clarabel solver");
+    auto pinned = q;
+    pinned.exposure_signal = Vec(q.n, 1.0);
+    pinned.exposure_target = .3;
+    CHECK(message_of([&] { solve_qp(pinned, signs, 1e-8, 1000); }) ==
+          "A pinned signal exposure needs the clarabel solver");
 }

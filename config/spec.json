@@ -58,7 +58,8 @@
     "choices": [
       "cash",
       "appreciated",
-      "file"
+      "file",
+      "aged"
     ],
     "ui": {
       "group": "Run",
@@ -133,7 +134,8 @@
     "type": "string",
     "choices": [
       "scale",
-      "te_target"
+      "te_target",
+      "exposure"
     ],
     "ui": {
       "group": "Signal and tilt",
@@ -190,6 +192,36 @@
       "order": 14
     }
   },
+  "tilt.exposure": {
+    "default": 0,
+    "type": "number",
+    "min": 0,
+    "max": 10,
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Pinned signal exposure (tilt.mode = exposure, monthly engine)",
+      "widget": "number",
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "mult": 1,
+      "order": 14.5
+    }
+  },
+  "tilt.exposure_bound": {
+    "default": "equal",
+    "type": "string",
+    "choices": [
+      "equal",
+      "at_least"
+    ],
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Pinned exposure: exactly, or at least",
+      "widget": "radio",
+      "order": 14.6
+    }
+  },
   "risk.aversion": {
     "default": 10,
     "type": "number",
@@ -223,6 +255,51 @@
       "order": 16
     }
   },
+  "risk.horizon_years": {
+    "default": null,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "max": 10,
+    "nullable": true,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Weigh alpha, risk and borrow cost over (years)",
+      "widget": "optional",
+      "min": 0.1,
+      "max": 5,
+      "step": 0.1,
+      "mult": 1,
+      "order": 48
+    }
+  },
+  "risk.te_limit": {
+    "default": null,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "nullable": true,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Hard tracking error limit (%)",
+      "widget": "optional",
+      "min": 0.1,
+      "max": 50,
+      "step": 0.5,
+      "mult": 100,
+      "order": 49
+    }
+  },
+  "tilt.limit_te_at_target": {
+    "default": false,
+    "type": "boolean",
+    "ui": {
+      "group": "Signal and tilt",
+      "label": "Hold the portfolio's tracking error at or below the target",
+      "widget": "checkbox",
+      "order": 50
+    }
+  },
   "exposure.book_rule": {
     "default": "required",
     "type": "string",
@@ -235,6 +312,25 @@
       "label": "Leverage rule",
       "widget": "radio",
       "order": 47
+    }
+  },
+  "exposure.short_zone_share": {
+    "default": null,
+    "type": "number",
+    "min": 0,
+    "exclusive_min": true,
+    "max": 1,
+    "nullable": true,
+    "ui": {
+      "group": "Risk and exposure",
+      "label": "Share of stocks, lowest forecast first, where new shorts may open",
+      "widget": "optional",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "mult": 1,
+      "order": 47.5,
+      "enabled_value": 0.5
     }
   },
   "exposure.long_max": {
@@ -420,6 +516,21 @@
       "order": 28
     }
   },
+  "costs.min_cost_bps": {
+    "default": 0,
+    "type": "number",
+    "min": 0,
+    "ui": {
+      "group": "Costs",
+      "label": "Lowest cost per trade (bps)",
+      "widget": "number",
+      "min": 0,
+      "max": 20,
+      "step": 0.5,
+      "mult": 1,
+      "order": 52
+    }
+  },
   "costs.impact_coeff": {
     "default": 1,
     "type": "number",
@@ -558,13 +669,30 @@
     "type": "string",
     "choices": [
       "full",
-      "lt_only"
+      "lt_only",
+      "limited_gains"
     ],
     "ui": {
       "group": "Taxes",
       "label": "Investor type",
       "widget": "radio",
       "order": 38
+    }
+  },
+  "tax.outside_gains_annual": {
+    "default": 0,
+    "type": "number",
+    "min": 0,
+    "max": 100,
+    "ui": {
+      "group": "Taxes",
+      "label": "Outside long-term gains a year, % of start (limited_gains investor)",
+      "widget": "slider",
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "mult": 100,
+      "order": 54
     }
   },
   "tax.aversion": {
@@ -591,6 +719,20 @@
       "label": "Apply wash-sale rules",
       "widget": "checkbox",
       "order": 40
+    }
+  },
+  "tax.wash_sale_avoidance": {
+    "default": "always",
+    "type": "string",
+    "choices": [
+      "always",
+      "when_tax_aware"
+    ],
+    "ui": {
+      "group": "Taxes",
+      "label": "Optimizer avoids wash sales",
+      "widget": "radio",
+      "order": 51
     }
   },
   "tax.wash_window_days": {
@@ -623,6 +765,20 @@
       "label": "Lot disposal policy",
       "widget": "select",
       "order": 42
+    }
+  },
+  "tax.savings_growth": {
+    "default": "cash",
+    "type": "string",
+    "choices": [
+      "cash",
+      "strategy"
+    ],
+    "ui": {
+      "group": "Advanced",
+      "label": "Tax saved or paid grows at (monthly engine: strategy)",
+      "widget": "radio",
+      "order": 53
     }
   },
   "tax.deduct_short_dividends": {

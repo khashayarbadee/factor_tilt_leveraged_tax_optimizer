@@ -2,7 +2,9 @@
 // Monthly engine: a changing stock list, corporate actions and a dated factor risk model.
 // A port of the Python sister project's monthly engine (see docs/monthly_engine.md).
 #include "talsopt/backtest.hpp"
+#include <functional>
 #include <map>
+#include <optional>
 #include <utility>
 namespace talsopt {
 inline constexpr const char* kMonthlyStocks = "stocks_known_at_each_rebalance.csv";
@@ -67,6 +69,9 @@ class FactorRiskModel {
     }
     // Exposures of the given assets on date t, row-major assets x k.
     Vec exposures(int t, const Ints& assets) const;
+    // Names of the k factors: beta, industry_1 to industry_12, the styles, then the risk-only
+    // factors size, size_cubed and residual_vol.
+    std::vector<std::string> factor_names() const;
     // Annual factor covariance (k x k) and specific-variance ratio known when trading on t.
     std::pair<Vec, double> covariance(int t) const;
     struct ForOptimizer {
@@ -106,10 +111,42 @@ struct RiskRow {
     int date;
     double predicted_te, active_return, standardized;
 };
+// One row of the monthly path, after that month's trades (the last row is before any
+// liquidation). Money columns from capital_tax_st on are running totals from the start of the
+// run; cash_return is the T-bill return of the month that ends on the row's date (0 on the
+// first row).
+inline const std::vector<std::string> kPathColumns = {
+    "date",          "nav",           "cash_return",   "capital_tax_st", "capital_tax_lt",
+    "dividend_tax",  "trading_cost",  "borrow_cost",   "tax_account",    "bench_value",
+    "bench_dividend_tax", "bench_tax_account", "long_st_gain", "long_st_loss", "long_lt_gain",
+    "long_lt_loss",  "short_st_gain", "short_st_loss", "short_lt_gain",  "short_lt_loss"};
+struct PathRow {
+    int date;
+    Vec values; // the columns after date, in kPathColumns order
+};
+PathRow path_row(const Ledger& ledger, const BenchmarkValue& bench, int day, double nav,
+                 double cash_return);
+// What the final sale did: `before` and `after` are path rows taken around it.
+Json liquidation_record(const PathRow& before, const PathRow& after, double nav_before,
+                        double nav_after, const BenchmarkValue& bench, double bench_tax);
+// After-tax results scored from the monthly path on two bases: "compounded" (the tax saved or
+// paid in a month is part of that month's return, as in published studies) and
+// "side_account_at_tbill" (pre-tax value plus every tax saved or paid, carried at the T-bill
+// rate). {"pre": {...}, "post": {...}}; "post" only with a liquidation (null for none).
+Json after_tax_results(const std::vector<PathRow>& path, const Json& liquidation, double initial,
+                       double periods_per_year = 12);
+// The book a run ends with: what an aged start of a later run begins from.
+struct FinalBook {
+    int date = 0;
+    double nav = 0, cash = 0;
+    std::vector<Lot> lots;
+};
 struct MonthlyResult {
     RunResult run;
     std::vector<ActionRow> actions;
     std::vector<RiskRow> risk;
+    std::vector<PathRow> path;
+    FinalBook final_book; // meaningful when the run does not liquidate
 };
 // The optimizer inputs for date t: today's members plus everything still held.
 struct MonthlyInputs {
@@ -130,7 +167,19 @@ MonthlyCalibration calibrate_monthly(const MonthlyData& data, const FactorRiskMo
                                      const Config& cfg, const Dataset& view,
                                      const std::map<int, std::array<double, 3>>& schedule, int t,
                                      double start);
+// Share of the most risk the limits allow that an out-of-reach target is run at.
+inline constexpr double kMostRiskShare = .95;
+// Search for the tilt multiplier m whose risk evaluate(m) equals the target. evaluate gives the
+// tracking error of the ideal portfolio, or nothing when it cannot be solved. The warning is
+// empty when the target was met.
+MonthlyCalibration
+search_tilt_multiplier(const std::function<std::optional<double>(double)>& evaluate,
+                       double target, double start);
+// Simulate one path. An "aged" start begins from start_book, the final_book of an earlier run
+// that ended on this run's start date: its lots are scaled to run.initial_nav, and the
+// benchmark starts with the same ratio of cost to value as the book's long lots.
 MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& cfg,
-                                   ProgressFn progress = {}, double tie_breaker = 1e-6);
+                                   ProgressFn progress = {}, double tie_breaker = 1e-6,
+                                   const FinalBook* start_book = nullptr);
 void write_monthly_run(const MonthlyResult& result, const std::filesystem::path& out);
 } // namespace talsopt

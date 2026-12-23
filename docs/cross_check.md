@@ -73,6 +73,19 @@ Checked on 2026-12-20 against Python's OSQP backend, with both engines reading t
 
 From the fourth rebalance the three paths separate, as on the made-up data. Over the 31 years the pre-tax CAGR of the two OSQP runs differs by 0.35 percentage points, and each differs from the Clarabel run by 0.7 to 1.0 points; realized tracking error differs by up to 0.3 points. These are differences between equally valid solver paths, not errors, and they are as large as some effects a study might want to measure: paper results should come from one engine and solver, with the others used as checks. On these data OSQP at `solver.eps` 1e-8 fails on two months that Clarabel solves; both engines hold the portfolio in those months, which leaves it up to about 1% of its value outside a limit (an industry, or the long book after the month's price moves). Run times were not compared: the machine was busy with other work during these runs.
 
+## Monthly engine after the second update
+
+Checked on 2026-12-23 against Python's OSQP backend on the same Python-made data (60 stocks, 30 months, seed 7), one run per new rule:
+
+| Run | What it checks | Result |
+|---|---|---|
+| 130/30, 8% lowest cost, one-year horizon, short zone 0.5, limited-gains investor with 5% outside gains, savings grown with the strategy, final sale | most new settings at once | first three rebalances: the same weights (to the 10 digits written), stage-1 objective and predicted tracking error; first three rows of `monthly_path.csv` equal |
+| 100/0 with a 20% tracking-error target | the new search at an unreachable target | calibrated tilt 21.3333 in both, calibrated tracking error equal to 12 digits, the same three "unreachable" years |
+| 130/30 with the tilt off | new shorts ranked by the signal | first three rebalances equal |
+| Index weights with taxes, wash sales ignored by the optimizer, final sale | the path, the final sale and the after-tax bases | every row of `monthly_path.csv` within $3\times10^{-9}$ (relative); the compounded and T-bill bases equal to six decimals before and after the sale |
+
+From the fourth rebalance the tilted paths separate, as before: the stage-1 objective agrees to about $10^{-9}$, within the solver's tolerance, and that is enough to change which side the stage-2 step puts a stock on. The tracking-error limit and the pinned exposure need the Clarabel solver in both projects, so they were not compared.
+
 ## Reproduce
 
 Generate identical synthetic data or use the same local data directory in the two engines. From Python:

@@ -26,7 +26,7 @@ double capital_rate(const Lot& l, int day, Rates r, const std::string& investor,
                     double st_net) {
     if (is_long_term(l, day))
         return r.lt;
-    if (investor != "lt_only")
+    if (investor != "lt_only" && investor != "limited_gains")
         return r.st;
     // For this investor short-term items net against each other at the short-term rate,
     // and only a net short-term loss is left to offset long-term gains.

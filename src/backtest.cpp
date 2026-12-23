@@ -18,6 +18,7 @@ static void benchmark_step(BenchmarkValue& bench, const Dataset& ds, const Ledge
     }
     double dividends = bench.value * d, rate = ledger.cfg["costs"]["cash_rate_annual"];
     bench.tax += bench.tax * rate / 252 - dividends * ledger.rates(t).div;
+    bench.dividend_tax += dividends * ledger.rates(t).div;
     bench.basis += dividends;
     bench.value *= ratio;
 }
@@ -57,6 +58,13 @@ RunResult run_backtest(const Dataset& ds, const Config& partial, ProgressFn prog
     validate_dataset(ds);
     auto cfg = resolve_config(partial);
     const auto& run = cfg["run"];
+    if (cfg["tax"]["savings_growth"] != "cash")
+        throw std::runtime_error(
+            "tax.savings_growth 'strategy' is offered by the monthly engine only");
+    if (run["start_mode"] == "aged")
+        throw std::runtime_error("run.start_mode 'aged' is offered by the monthly engine only");
+    if (cfg["tilt"]["mode"] == "exposure")
+        throw std::runtime_error("tilt.mode 'exposure' is offered by the monthly engine only");
     int first = date_index(ds, run["start_date"], 0),
         last = date_index(ds, run["end_date"], ds.T() - 1);
     if (last <= first)

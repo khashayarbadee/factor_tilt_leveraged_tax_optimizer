@@ -85,7 +85,7 @@ MonthlyInputs build_monthly_inputs(const MonthlyData& data, const FactorRiskMode
     q.k = 1 + model.k();
     q.X = std::move(risk.X);
     q.sigma = std::move(risk.variances);
-    q.delta = months_between_rebalances(cfg) / kPeriodsPerYear;
+    q.delta = holding_horizon(cfg, months_between_rebalances(cfg) / kPeriodsPerYear);
     q.gamma = cfg["risk"]["aversion"];
     q.gamma_tax = tax["aversion"];
     q.eps = tie_breaker;
@@ -98,8 +98,12 @@ MonthlyInputs build_monthly_inputs(const MonthlyData& data, const FactorRiskMode
     q.fin_spread = cost["financing_spread_annual"];
     if (!from_cash)
         q.turnover_max = e["turnover_max"].get<double>();
+    // Pinned exposure: no return forecast; the signal is held at a set exposure with the least
+    // risk, cost and tax.
+    bool pinned = cfg["tilt"]["mode"] == "exposure";
     double ic = cfg["tilt"]["ic"], spread_mult = cost["spread_mult"],
-           commission = cost["commission_bps"], impact = cost["impact_coeff"],
+           commission = cost["commission_bps"], lowest = cost["min_cost_bps"],
+           impact = cost["impact_coeff"],
            max_long = e["max_pos_long"], max_short = e["max_pos_short"],
            participation = e["participation_max"];
     bool asset_borrow = cost["borrow_source"] == "asset";
@@ -108,6 +112,7 @@ MonthlyInputs build_monthly_inputs(const MonthlyData& data, const FactorRiskMode
     auto rates = ledger.rates(t);
     double st_net = ledger.short_term_net(day);
     int K = q.k;
+    Vec ranking; // what new shorts are ranked by
     for (int j = 0; j < n; ++j) {
         int i = universe[j];
         auto at = data.at(t, i);
@@ -118,8 +123,15 @@ MonthlyInputs build_monthly_inputs(const MonthlyData& data, const FactorRiskMode
         q.w0.push_back(w0);
         q.sig.push_back(w0 > 0 ? 1 : (w0 < 0 ? -1 : 0));
         q.D.push_back(specific * specific);
-        q.alpha.push_back(multiplier * ic * specific * signal[i]);
-        out.kappa.push_back((spread_mult * data.half_spread_bps[at] + commission) / 10000);
+        q.alpha.push_back(pinned ? 0.0 : multiplier * ic * specific * signal[i]);
+        // New shorts go to the lowest forecasts, also when the tilt is off (pinned exposure, or
+        // a zero multiplier when the target is below the least risk). A zero forecast would leave
+        // the side rule only the data order, so it ranks by the signal itself: the same order as
+        // any tilted month, whose sides stay exactly as before.
+        ranking.push_back(multiplier > 0 && !pinned ? q.alpha.back() : specific * signal[i]);
+        q.exposure_signal.push_back(signal[i]);
+        out.kappa.push_back(
+            std::max(spread_mult * data.half_spread_bps[at] + commission, lowest) / 10000);
         double total = 0;
         for (int c = 0; c < K; ++c)
             total += q.X[static_cast<std::size_t>(j) * K + c] *
@@ -147,13 +159,21 @@ MonthlyInputs build_monthly_inputs(const MonthlyData& data, const FactorRiskMode
     q.kappa = out.kappa;
     q.q = out.impact;
     if (e["book_rule"] == "required") {
-        auto sides = book_sides(q.w0, q.alpha, q.Ul, q.Us, q.cap, q.long_max, q.short_max,
-                                q.block_open_long, q.block_open_short, q.block_add);
+        const auto& zone = e["short_zone_share"];
+        auto sides = book_sides(q.w0, ranking, q.Ul, q.Us, q.cap, q.long_max, q.short_max,
+                                q.block_open_long, q.block_open_short, q.block_add,
+                                zone.is_null() ? std::nullopt
+                                               : std::optional<double>(zone.get<double>()));
         q.block_open_long = std::move(sides.block_long);
         q.block_open_short = std::move(sides.block_short);
         q.exit_names = std::move(sides.exit_names);
         q.long_min = q.long_max;
         q.short_min = q.short_max;
+    }
+    q.te_limit = te_limit(cfg);
+    if (pinned) {
+        q.exposure_target = cfg["tilt"]["exposure"].get<double>();
+        q.exposure_at_least = cfg["tilt"]["exposure_bound"] == "at_least";
     }
     return out;
 }
@@ -164,15 +184,16 @@ MonthlyCalibration calibrate_monthly(const MonthlyData& data, const FactorRiskMo
     // Tilt multiplier whose cost-free, tax-free portfolio on date t has the target risk.
     Config flat = cfg;
     flat["run"]["start_mode"] = "cash";
-    Ledger empty(view, flat, schedule);
+    Ledger empty(view, flat, t, schedule);
     double nav = flat["run"]["initial_nav"];
     auto q = build_monthly_inputs(data, model, flat, empty, t, nav, 1.0, true, 0.0).q;
     q.gamma_tax = 0;
     q.kappa = q.q = q.f = Vec(q.n, 0.0);
     q.fin_spread = 0;
+    q.te_limit.reset(); // the ideal portfolio has no risk limit: it would hide the tilt's strength
     const Vec base = q.alpha;
     const Ints signs(q.n, 0);
-    double target = cfg["tilt"]["te_target"], eps = cfg["solver"]["eps"];
+    double eps = cfg["solver"]["eps"];
     int max_iter = cfg["solver"]["max_iter"];
     auto evaluate = [&](double m) -> std::optional<double> {
         for (int i = 0; i < q.n; ++i)
@@ -182,8 +203,28 @@ MonthlyCalibration calibrate_monthly(const MonthlyData& data, const FactorRiskMo
             return std::nullopt;
         return tracking_error(q, r.w);
     };
+    return search_tilt_multiplier(evaluate, cfg["tilt"]["te_target"].get<double>(), start);
+}
+MonthlyCalibration
+search_tilt_multiplier(const std::function<std::optional<double>(double)>& evaluate,
+                       double target, double start) {
     const std::string infeasible = "Tilt calibration is infeasible under current constraints",
                       unreachable = "Target tracking error is unreachable under exposure limits";
+    // The target is above the most risk the limits allow. Near that limit a stronger tilt adds
+    // almost no risk, only a larger alpha that swamps costs and taxes (and, carried from year to
+    // year, grows without end until the solver fails). Keep the weakest tilt, within a factor of
+    // two, that still gives kMostRiskShare of that most risk.
+    auto weakest_at_most = [&](double m, double te) -> MonthlyCalibration {
+        double floor = kMostRiskShare * te;
+        for (int step = 0; step < 40; ++step) {
+            auto half = evaluate(m / 2);
+            if (!half || *half < floor)
+                break;
+            m /= 2;
+            te = *half;
+        }
+        return {m, te, unreachable};
+    };
     double hi = start > 0 ? start : 1.0;
     auto te_hi = evaluate(hi);
     for (int step = 0; step < 12 && !te_hi; ++step) {
@@ -193,7 +234,7 @@ MonthlyCalibration calibrate_monthly(const MonthlyData& data, const FactorRiskMo
     if (!te_hi)
         throw std::runtime_error(infeasible);
     double lo = 0;
-    std::optional<double> te_lo;
+    std::optional<double> te_lo, rise;
     for (int step = 0; step < 8; ++step) {
         if (*te_hi >= target - kCalibrationTol)
             break;
@@ -202,10 +243,18 @@ MonthlyCalibration calibrate_monthly(const MonthlyData& data, const FactorRiskMo
         hi *= 2;
         te_hi = evaluate(hi);
         if (!te_hi) // a much stronger tilt cannot be solved either: this risk is out of reach
-            return {lo, *te_lo, unreachable};
+            return weakest_at_most(lo, *te_lo);
+        auto before = rise;
+        rise = *te_hi - *te_lo;
+        // Doubling the tilt adds almost no risk, and less than the doubling before: the book is
+        // at the most its limits allow. A weak tilt near the lowest risk a book can take also
+        // adds little, but there each doubling adds more than the one before, so it is not the
+        // top.
+        if (*rise < kCalibrationTol && before && *rise <= *before)
+            return weakest_at_most(lo, *te_lo);
     }
     if (*te_hi < target - kCalibrationTol)
-        return {hi, *te_hi, unreachable};
+        return weakest_at_most(hi, *te_hi);
     if (std::abs(*te_hi - target) <= kCalibrationTol)
         return {hi, *te_hi, {}};
     if (!te_lo) {

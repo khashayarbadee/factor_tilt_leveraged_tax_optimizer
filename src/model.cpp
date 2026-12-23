@@ -77,9 +77,10 @@ double tracking_error(const Dataset& ds, const Vec& w, const Vec& wb) {
 }
 Vec kappa_vector(const Dataset& ds, const Config& cfg) {
     Vec v(ds.n());
-    double spread = cfg["costs"]["spread_mult"], commission = cfg["costs"]["commission_bps"];
+    double spread = cfg["costs"]["spread_mult"], commission = cfg["costs"]["commission_bps"],
+           lowest = cfg["costs"]["min_cost_bps"];
     for (int i = 0; i < ds.n(); ++i)
-        v[i] = (spread * ds.half_spread_bps[i] + commission) / 10000;
+        v[i] = std::max(spread * ds.half_spread_bps[i] + commission, lowest) / 10000;
     return v;
 }
 Vec impact_q(const Dataset& ds, const Config& cfg, double nav, int t) {

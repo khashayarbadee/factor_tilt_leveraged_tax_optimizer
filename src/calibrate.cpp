@@ -11,6 +11,7 @@ Calibration calibrate_tilt(const Dataset& ds, const Config& cfg, int t) {
     q.gamma_tax = 0;
     q.kappa = q.q = q.f = Vec(ds.n(), 0);
     q.fin_spread = 0;
+    q.te_limit.reset(); // the ideal portfolio has no risk limit: it would hide the tilt's strength
     Vec base = q.alpha;
     Ints signs(ds.n(), 0);
     double target = cfg["tilt"]["te_target"];

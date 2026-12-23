@@ -16,6 +16,15 @@
 namespace talsopt {
 static const std::vector<std::string> kStyleNames{"value", "momentum", "quality", "lowvol"};
 static constexpr int kRiskOnly = 3; // size, size cubed, residual volatility
+std::vector<std::string> FactorRiskModel::factor_names() const {
+    std::vector<std::string> names = {"beta"};
+    for (int k = 0; k < kIndustries; ++k)
+        names.push_back("industry_" + std::to_string(k + 1));
+    names.insert(names.end(), styles_.begin(), styles_.end());
+    for (const char* name : {"size", "size_cubed", "residual_vol"})
+        names.emplace_back(name);
+    return names;
+}
 static constexpr int kWindow = 120; // months of factor returns kept
 static constexpr double kHalfLife = 36;
 static constexpr double kPriorMonths = 24; // weight of the starting guess, in months of data

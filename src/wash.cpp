@@ -1,9 +1,16 @@
 #include "talsopt/ledger.hpp"
 #include <algorithm>
 namespace talsopt {
+// Whether the optimizer steers around wash sales. The ledger applies the rule to every trade.
+static bool avoids_wash_sales(const Config& cfg) {
+    const auto& tax = cfg["tax"];
+    if (!tax["wash_sale"].get<bool>())
+        return false;
+    return tax["wash_sale_avoidance"] == "always" || tax["aversion"].get<double>() > 0;
+}
 OptFlags optimizer_flags(const Ledger& ledger, int i, int day) {
     OptFlags f;
-    if (!ledger.cfg["tax"]["wash_sale"].get<bool>())
+    if (!avoids_wash_sales(ledger.cfg))
         return f;
     int W = ledger.cfg["tax"]["wash_window_days"];
     for (auto& r : ledger.loss_records)
@@ -67,10 +74,11 @@ void wash_on_open(Ledger& ledger, Lot& lot, int day) {
             ledger.counters.lt_loss -= loss;
         else
             ledger.counters.st_loss -= loss;
+        ledger.counters.book_side(r.is_short, r.was_lt, -loss, true);
         // The disallowed loss comes back as a gain dated at the sale that realized it.
         double tax = ledger.capital_tax_on(loss, r.was_lt, r.sale_day);
         ledger.tax_account -= tax;
-        ledger.counters.capital_tax += tax;
+        ledger.counters.book_capital_tax(tax, r.was_lt);
         ledger.counters.wash += loss;
     }
     std::erase_if(records, [](const LossRecord& r) { return r.shares_unmatched <= 1e-10; });

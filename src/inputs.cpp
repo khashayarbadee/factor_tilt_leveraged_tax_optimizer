@@ -14,7 +14,7 @@ QpInputs build_qp_inputs(const Dataset& ds, const Config& cfg, const Ledger& led
     q.w0 = ledger.positions();
     q.alpha = alpha;
     q.sector = ds.sector;
-    q.delta = cfg["run"]["rebalance_days"].get<double>() / 252;
+    q.delta = holding_horizon(cfg, cfg["run"]["rebalance_days"].get<double>() / 252);
     q.gamma = cfg["risk"]["aversion"];
     q.gamma_tax = cfg["tax"]["aversion"];
     q.eps = tie_breaker;
@@ -57,14 +57,18 @@ QpInputs build_qp_inputs(const Dataset& ds, const Config& cfg, const Ledger& led
         }
     }
     if (e["book_rule"] == "required") {
+        const auto& zone = e["short_zone_share"];
         auto sides = book_sides(q.w0, q.alpha, q.Ul, q.Us, q.cap, q.long_max, q.short_max,
-                                q.block_open_long, q.block_open_short, q.block_add);
+                                q.block_open_long, q.block_open_short, q.block_add,
+                                zone.is_null() ? std::nullopt
+                                               : std::optional<double>(zone.get<double>()));
         q.block_open_long = std::move(sides.block_long);
         q.block_open_short = std::move(sides.block_short);
         q.exit_names = std::move(sides.exit_names);
         q.long_min = q.long_max;
         q.short_min = q.short_max;
     }
+    q.te_limit = te_limit(cfg);
     return q;
 }
 } // namespace talsopt

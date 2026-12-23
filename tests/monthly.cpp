@@ -6,6 +6,7 @@
 #include <cmath>
 #include <doctest/doctest.h>
 #include <fstream>
+#include <functional>
 namespace fs = std::filesystem;
 using namespace talsopt;
 using doctest::Approx;
@@ -62,7 +63,7 @@ struct Account {
         int held;
     };
     explicit Account(std::vector<Holding> lots, double cash = 0, double price = 50)
-        : ds(prices(price)), ledger(ds, cfg, std::map<int, std::array<double, 3>>{}) {
+        : ds(prices(price)), ledger(ds, cfg, 0, std::map<int, std::array<double, 3>>{}) {
         ledger.cash = cash;
         for (auto& x : lots)
             ledger.book.add({x.asset, std::abs(x.shares), x.shares < 0, x.basis, kToday - x.held,
@@ -286,6 +287,9 @@ TEST_CASE("Unreachable tracking-error target is reported, not raised [slow]") {
                        .run.summary;
     CHECK(warned(summary, "unreachable"));
     CHECK(summary["calibrated_te"].get<double>() < .2);
+    // The tilt stops where more of it adds no risk; it does not grow year after year.
+    CHECK(summary["calibrated_tilt"].get<double>() < 1000);
+    CHECK(summary["counts"]["failed_hold"] == 0);
 }
 TEST_CASE("Monthly turnover limit is lifted only when nothing else works [slow]") {
     auto result = run_monthly_backtest(data(), tilted({{"exposure", {{"turnover_max", .0001}}}}));
@@ -314,7 +318,7 @@ TEST_CASE("Monthly run files and a missing column") {
     auto result = run_monthly_backtest(data(), tilted({{"run", {{"end_date", "2000-06-01"}}}}));
     write_monthly_run(result, out);
     for (auto name : {"corporate_actions.csv", "risk_check.csv", "limits_check.csv",
-                      "summary.json"})
+                      "monthly_path.csv", "summary.json"})
         CHECK(fs::is_regular_file(out / name));
     auto dir = test_folder("missing_beta");
     write_monthly_data(dir, 40, 4);
@@ -333,4 +337,215 @@ TEST_CASE("Monthly run files and a missing column") {
         message = e.what();
     }
     CHECK(message.find("missing columns beta") != std::string::npos);
+}
+
+static void same_weights(const RunResult& a, const RunResult& b) {
+    REQUIRE(a.weights.size() == b.weights.size());
+    for (std::size_t j = 0; j < a.weights.size(); ++j)
+        CHECK(a.weights[j].after == Approx(b.weights[j].after).epsilon(1e-7));
+}
+static double number(const Json& summary, const std::string& stage, const std::string& key) {
+    return summary[stage][key].get<double>();
+}
+TEST_CASE("Reinvested tax savings change after-tax results only [slow]") {
+    const auto& cash = tilted_run().run;
+    auto reinvested =
+        run_monthly_backtest(data(), tilted({{"tax", {{"savings_growth", "strategy"}}}})).run;
+    same_weights(cash, reinvested);
+    CHECK(number(cash.summary, "pre_liquidation", "excess_pretax") ==
+          Approx(number(reinvested.summary, "pre_liquidation", "excess_pretax")));
+    CHECK(std::abs(number(cash.summary, "pre_liquidation", "excess_aftertax") -
+                   number(reinvested.summary, "pre_liquidation", "excess_aftertax")) > 1e-9);
+}
+TEST_CASE("A lowest cost per trade raises trading cost [slow]") {
+    auto key = "trading_cost_bps_per_year";
+    auto floor = run_monthly_backtest(data(), tilted({{"costs", {{"min_cost_bps", 30}}}})).run;
+    CHECK(number(floor.summary, "pre_liquidation", key) >
+          number(tilted_run().run.summary, "pre_liquidation", key));
+    for (auto& trade : floor.trades)
+        CHECK(trade.cost >= .003 * trade.dollars * (1 - 1e-9));
+}
+// A path of three months with every money column zero except those given.
+static std::vector<PathRow> hand_path(const std::map<std::string, Vec>& columns) {
+    std::vector<PathRow> path(3);
+    for (int k = 0; k < 3; ++k) {
+        path[k].date = kToday + 30 * k;
+        path[k].values.assign(kPathColumns.size() - 1, 0.0);
+        for (std::size_t c = 1; c < kPathColumns.size(); ++c)
+            if (auto found = columns.find(kPathColumns[c]); found != columns.end())
+                path[k].values[c - 1] = found->second[k];
+    }
+    return path;
+}
+TEST_CASE("Compounded after-tax basis by hand") {
+    auto path = hand_path({{"nav", {100, 110, 99}},
+                           {"cash_return", {0, .01, .01}},
+                           {"capital_tax_st", {0, 2, -1}}, // 2 paid in month 1, 3 saved in month 2
+                           {"dividend_tax", {0, 0, .5}},
+                           {"trading_cost", {.1, .1, .2}},
+                           {"borrow_cost", {0, .05, .1}},
+                           {"bench_value", {100, 105, 103}},
+                           {"bench_dividend_tax", {0, .3, .6}}});
+    Json sale = {{"nav_before", 99.0}, {"nav_after", 98.9}, {"capital_tax", 5.0},
+                 {"bench_tax", 1.0}};
+    auto out = after_tax_results(path, sale, 100);
+    auto cagr = [](double value) { return std::pow(value / 100, 6) - 1; }; // two months
+    double wealth = 100 * (110 - 2) / 100. * (99 + 2.5) / 110;
+    double bench = 100 * (105 - .3) / 100. * (103 - .3) / 105;
+    auto at = [&](const char* stage, const char* key) { return out[stage][key].get<double>(); };
+    CHECK(at("pre", "cagr_aftertax_compounded") == Approx(cagr(wealth)));
+    CHECK(at("pre", "cagr_bench_aftertax_compounded") == Approx(cagr(bench)));
+    CHECK(at("pre", "tax_alpha_compounded") ==
+          Approx(cagr(wealth) - cagr(bench) - (cagr(99) - cagr(103))));
+    CHECK(at("post", "cagr_aftertax_compounded") == Approx(cagr(wealth * (98.9 - 5) / 99)));
+    CHECK(at("post", "cagr_bench_aftertax_compounded") == Approx(cagr(bench * (1 - 1 / 103.))));
+    // Side account at the T-bill rate: -2 after month 1, then -2 * 1.01 + 2.5 = 0.48.
+    CHECK(at("pre", "cagr_aftertax_side_account_at_tbill") == Approx(cagr(99.48)));
+    CHECK(at("pre", "cagr_bench_aftertax_side_account_at_tbill") == Approx(cagr(103 - .603)));
+    CHECK(at("post", "cagr_aftertax_side_account_at_tbill") == Approx(cagr(98.9 + .48 - 5)));
+    double gross = 100 * 100.1 / 100 * 110.05 / 100 * 99.15 / 110;
+    CHECK(at("pre", "cagr_pretax_gross_of_costs") == Approx(cagr(gross)));
+}
+TEST_CASE("The monthly path scores the T-bill basis exactly [slow]") {
+    Json book = {{"exposure", {{"max_pos_long", .08}, {"long_max", 1.3}, {"short_max", .3}}},
+                 {"run", {{"liquidate_at_end", true}}}};
+    auto with = [&](const char* growth) {
+        Json cfg = book;
+        cfg["tax"] = {{"savings_growth", growth}};
+        return run_monthly_backtest(data(), cfg);
+    };
+    auto tbill = with("cash"), reinvested = with("strategy");
+    same_weights(tbill.run, reinvested.run);
+    const auto& scored = reinvested.run.summary["after_tax_bases"];
+    for (auto [stage, name] : {std::pair{"pre", "pre_liquidation"},
+                               std::pair{"post", "post_liquidation"}}) {
+        const auto& engine = tbill.run.summary[name];
+        CHECK(std::abs(scored[stage]["cagr_aftertax_side_account_at_tbill"].get<double>() -
+                       engine["cagr_aftertax"].get<double>()) <= 1e-12);
+        CHECK(std::abs(scored[stage]["cagr_bench_aftertax_side_account_at_tbill"].get<double>() -
+                       engine["cagr_bench_aftertax"].get<double>()) <= 1e-12);
+    }
+    // The path and the final sale hold every tax and every realized gain and loss.
+    const auto& sale = reinvested.run.summary["liquidation"];
+    const auto& post = reinvested.run.summary["post_liquidation"];
+    const auto& last = reinvested.path.back().values;
+    auto column = [](const std::string& name) {
+        return std::find(kPathColumns.begin(), kPathColumns.end(), name) - kPathColumns.begin() -
+               1;
+    };
+    double taxes = last[column("capital_tax_st")] + last[column("capital_tax_lt")] +
+                   last[column("dividend_tax")] + sale["capital_tax"].get<double>();
+    CHECK(taxes == Approx(post["tax_paid_total"].get<double>()));
+    for (std::string term : {"st", "lt"})
+        for (std::string kind : {"gain", "loss"}) {
+            double total = 0;
+            for (auto& side : kSides)
+                if (side.ends_with("_" + term + "_" + kind))
+                    total += last[column(side)] + sale[side].get<double>();
+            CHECK(total == Approx(post["cum_" + term + "_" + kind].get<double>()));
+        }
+    CHECK(std::abs(reinvested.run.summary["active_exposures_mean"]["beta"].get<double>()) <= .06);
+}
+TEST_CASE("Limited outside gains carry a loss forward") {
+    auto ds = Account::prices(50);
+    auto cfg = resolve_config({{"tax",
+                                {{"investor_type", "limited_gains"},
+                                 {"outside_gains_annual", .1}, // 100 a year on a start of 1000
+                                 {"st_rate", .4},
+                                 {"lt_rate", .2},
+                                 {"wash_sale", false}}},
+                               {"run", {{"initial_nav", 1000}}}});
+    Ledger ledger(ds, cfg, 0, std::map<int, std::array<double, 3>>{});
+    int first = days_from_iso("2024-12-01"), second = days_from_iso("2025-03-01");
+    // A 150 short-term loss uses all 100 of this year's outside gains and carries 50 forward.
+    CHECK(ledger.capital_tax_on(-150, false, first) == Approx(-.2 * 100));
+    // Next year: a 30 short-term gain plus the carried 50 loss leaves a 20 loss against 100.
+    CHECK(ledger.capital_tax_on(30, false, second) == Approx(.2 * 80 - .2 * 100));
+    // Taking back 10 of the first year's loss (a wash sale) shrinks the carry: 2 more tax.
+    CHECK(ledger.capital_tax_on(10, false, first) == Approx(.2 * 10));
+}
+TEST_CASE("Ample outside gains tax like a long-term-only investor [slow]") {
+    auto run_as = [](Json tax) {
+        return run_monthly_backtest(data(),
+                                    tilted({{"run", {{"liquidate_at_end", true}}}, {"tax", tax}}));
+    };
+    auto only = run_as({{"investor_type", "lt_only"}});
+    auto ample = run_as({{"investor_type", "limited_gains"}, {"outside_gains_annual", 100}});
+    same_weights(only.run, ample.run);
+    CHECK(std::abs(number(only.run.summary, "post_liquidation", "tax_paid_total") -
+                   number(ample.run.summary, "post_liquidation", "tax_paid_total")) <= 1e-6);
+    // With no outside gains a loss can only offset the portfolio's own gains, now or later, so
+    // the capital tax paid so far is never below zero.
+    auto none = run_as({{"investor_type", "limited_gains"}, {"outside_gains_annual", 0}});
+    for (auto& row : none.path)
+        CHECK(row.values[2] + row.values[3] >= -1e-6);
+}
+TEST_CASE("An aged start continues from an earlier run's book [slow]") {
+    auto switch_day = data().dates[12];
+    auto switch_date = iso_from_days(switch_day);
+    Json zero_tilt = {{"tilt", {{"strength", 0}}}, {"exposure", {{"max_pos_long", .08}}}};
+    Json aging_cfg = zero_tilt;
+    aging_cfg["run"] = {{"end_date", switch_date}};
+    auto aging = run_monthly_backtest(data(), aging_cfg);
+    const auto& book = aging.final_book;
+    CHECK(book.date == switch_day);
+    REQUIRE_FALSE(book.lots.empty());
+    auto aged = tilted(
+        {{"run",
+          {{"start_mode", "aged"}, {"start_date", switch_date}, {"liquidate_at_end", true}}}});
+    auto result = run_monthly_backtest(data(), aged, {}, 1e-6, &book);
+    double before = 0;
+    for (auto& row : result.run.weights)
+        if (row.date == switch_day)
+            before += row.before;
+    CHECK(before == Approx(1 - book.cash / book.nav));
+    CHECK_FALSE(result.run.summary["post_liquidation"]["cagr_pretax"].is_null());
+    std::string message;
+    try {
+        run_monthly_backtest(data(), aged);
+    } catch (const std::exception& e) {
+        message = e.what();
+    }
+    CHECK(message.find("aged start needs start_book") != std::string::npos);
+    aged["run"]["start_date"] = iso_from_days(data().dates[13]);
+    message.clear();
+    try {
+        run_monthly_backtest(data(), aged, {}, 1e-6, &book);
+    } catch (const std::exception& e) {
+        message = e.what();
+    }
+    CHECK(message.find("ended on this start date") != std::string::npos);
+}
+TEST_CASE("The tilt search near the lowest risk is not taken for the top") {
+    // A leveraged book has a floor of risk; a weak tilt adds little to it, so one doubling adds
+    // almost nothing. That must not be read as the most risk: each doubling adds more.
+    auto evaluate = [](double m) -> std::optional<double> { return std::hypot(.05, .01 * m); };
+    auto c = search_tilt_multiplier(evaluate, .06, .05);
+    CHECK(c.warning.empty());
+    CHECK(std::abs(c.te - .06) <= 1e-3); // the calibration tolerance
+    CHECK(c.multiplier == Approx(std::sqrt(.06 * .06 - .05 * .05) / .01).epsilon(.05));
+}
+TEST_CASE("The tilt search stops at the most risk the book allows") {
+    // Rises from 1% and levels off at 4%.
+    auto evaluate = [](double m) -> std::optional<double> { return .01 + .03 * m / (m + .5); };
+    auto c = search_tilt_multiplier(evaluate, .06, 1.0);
+    CHECK(c.warning.find("unreachable") != std::string::npos);
+    CHECK(c.te >= kMostRiskShare * .04 - 2e-3);
+    CHECK(c.multiplier < 64); // the tilt does not grow without end
+    // From a much weaker tilt carried from the year before, eight doublings may not reach the
+    // top; the year after starts from where this one stopped.
+    auto weak = search_tilt_multiplier(evaluate, .06, .01);
+    CHECK(weak.warning.find("unreachable") != std::string::npos);
+    CHECK(weak.multiplier <= .01 * 256);
+    CHECK(search_tilt_multiplier(evaluate, .06, weak.multiplier).te >=
+          kMostRiskShare * .04 - 2e-3);
+}
+TEST_CASE("A zero tilt opens new shorts by the signal, not the data order [slow]") {
+    // With the tilt off, the side rule still follows the signal, so the book leans to it. (The
+    // Python test also compares it with the least-risk pinned book, which needs Clarabel.)
+    Json zero = {{"tilt", {{"mode", "scale"}, {"strength", 0.0}}},
+                 {"exposure", {{"max_pos_long", .08}, {"long_max", 1.3}, {"short_max", .3}}}};
+    auto off = run_monthly_backtest(data(), zero).run.summary;
+    CHECK(off["calibrated_tilt"].get<double>() == 0);
+    CHECK(off["signal_exposure_mean"].get<double>() > 0);
 }

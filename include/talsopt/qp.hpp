@@ -18,6 +18,13 @@ struct QpInputs {
     double long_min = 0, short_min = 0;
     // Holdings to sell to make room for the other book; empty means none.
     std::vector<bool> exit_names;
+    // Hard limit on the predicted tracking error; unset means no limit.
+    std::optional<double> te_limit;
+    // Standardized signal of each asset (zero off the index), and the active exposure to it to
+    // hold (net weight times standard deviations of the signal); unset means not pinned.
+    Vec exposure_signal;
+    std::optional<double> exposure_target;
+    bool exposure_at_least = false; // true: the target is a floor, as in a factor-exposure range
     bool required() const {
         return long_min > 0 || short_min > 0;
     }
@@ -27,6 +34,14 @@ struct QpInputs {
 inline constexpr double kBookPenalty = 10.0;
 // Cost per unit of NAV of a holding marked to be sold to free room for the other book.
 inline constexpr double kExitPenalty = 5.0;
+// Cost per unit of tracking-error variance above the limit. Going from 6% to 6.5% costs 0.6 NAV,
+// far above any tax or alpha trade-off, so the limit binds whenever the other limits allow it.
+inline constexpr double kTeLimitPenalty = 1000.0;
+// Cost per unit of signal exposure (net weight times standard deviations of the signal) away
+// from a pinned exposure. Missing by 0.01 costs 0.1 NAV, far above any other trade-off.
+inline constexpr double kExposurePenalty = 10.0;
+// Predicted tracking error this far above the limit counts as a month over the limit.
+inline constexpr double kTeLimitSlack = 1e-4;
 // Said when the other limits could only be met by trading more than the turnover limit.
 inline constexpr const char* kTurnoverLifted =
     "turnover limit lifted to bring the portfolio back inside its limits";
@@ -68,6 +83,11 @@ struct RebalanceResult {
     std::string warning;
 };
 RebalanceResult optimize_rebalance(const QpInputs& in, const Config& cfg);
+// Years of alpha, risk and borrow cost weighed against one-time trading cost and tax. Unset:
+// one rebalance period. A year puts risk on the same footing as a tax paid or saved once.
+double holding_horizon(const Config& cfg, double period_years);
+// Hard limit on the predicted tracking error of the held portfolio, or none.
+std::optional<double> te_limit(const Config& cfg);
 // Stage 2 restricts stage 1, so a lower stage-2 objective beyond solver rounding means failure.
 bool breaks_bound(double second, double first);
 } // namespace talsopt

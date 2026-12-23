@@ -20,14 +20,16 @@ void reduce_basis(Ledger& ledger, int asset, double amount, int day) {
         double excess = std::max(0.0, amount - lot.basis);
         lot.basis = std::max(0.0, lot.basis - amount);
         if (excess > 0)
-            ledger.realize(excess * lot.shares, is_long_term(lot, day), day);
+            ledger.realize(excess * lot.shares, is_long_term(lot, day), day, lot.is_short);
     }
 }
 void capital_gain_distribution(Ledger& ledger, int asset, double amount, int day) {
     // Taxed as a long-term gain. The short side's payment is a short-term loss.
     ledger.cash += ledger.book.position_shares(asset) * amount;
-    for (auto& lot : ledger.book.lots(asset))
-        ledger.realize((lot.is_short ? -amount : amount) * lot.shares, !lot.is_short, day);
+    for (auto& lot : ledger.book.lots(asset)) {
+        double gain = (lot.is_short ? -amount : amount) * lot.shares;
+        ledger.realize(gain, !lot.is_short, day, lot.is_short);
+    }
 }
 void cash_with_stock_kept(Ledger& ledger, int asset, double amount, double price_after, int day) {
     // Cash paid while the stock continues: a gain up to the cash, the rest lowers the basis.
@@ -40,7 +42,7 @@ void cash_with_stock_kept(Ledger& ledger, int asset, double amount, double price
         double gain = std::min(std::max(price_after + amount - lot.basis, 0.0), amount);
         lot.basis = lot.basis - amount + gain;
         if (gain > 0)
-            ledger.realize(gain * lot.shares, is_long_term(lot, day), day);
+            ledger.realize(gain * lot.shares, is_long_term(lot, day), day, lot.is_short);
     }
 }
 static bool can_receive(const Ledger& ledger, int source, int target) {
@@ -68,7 +70,7 @@ void spin_off(Ledger& ledger, int asset, int child, double ratio, double cost_sh
     ledger.cash += ledger.book.position_shares(asset) * value;
     for (auto& lot : ledger.book.lots(asset)) {
         double gain = (value - lot.basis * cost_share) * lot.shares;
-        ledger.realize(lot.is_short ? -gain : gain, is_long_term(lot, day), day);
+        ledger.realize(lot.is_short ? -gain : gain, is_long_term(lot, day), day, lot.is_short);
         lot.basis *= 1 - cost_share;
     }
 }
@@ -103,7 +105,7 @@ std::string merger(Ledger& ledger, int asset, int new_asset, double ratio, doubl
             double gain = std::min(std::max(price - lot.basis, 0.0), cash);
             lot.basis = lot.basis - cash + gain;
             if (gain > 0)
-                ledger.realize(gain * lot.shares, is_long_term(lot, day), day);
+                ledger.realize(gain * lot.shares, is_long_term(lot, day), day, lot.is_short);
         }
         exchange(ledger, asset, new_asset, ratio);
         return "exchange_with_cash";

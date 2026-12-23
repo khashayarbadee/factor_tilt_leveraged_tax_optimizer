@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <numeric>
 #include <optional>
 #include <stdexcept>
@@ -16,6 +17,10 @@ static constexpr double kPeriodsPerYear = 12;
 static constexpr int kRecalibrateMonths = 12; // how often the tilt is reset to the target
 // A share ratio is used only if ratio x new price is within this range of the stated value.
 static constexpr double kRatioLow = .5, kRatioHigh = 2;
+// A month misses a pinned signal exposure when it is off by more than this share of the target
+// (plus 0.0001, for a target of zero).
+static constexpr double kExposureTol = .01;
+static constexpr const char* kExposureMissed = "Pinned signal exposure not reached";
 
 struct PeriodItem {
     int day, order, asset;
@@ -58,7 +63,8 @@ static void advance(const MonthlyData& data, const Config& cfg, Ledger& ledger, 
     double rate = data.cash_return[p];
     double spread = ledger.cash < 0 ? costs["financing_spread_annual"].get<double>() * years : 0.0;
     ledger.cash += ledger.cash * (rate + spread);
-    ledger.tax_account *= 1 + rate;
+    if (cfg["tax"]["savings_growth"] == "cash")
+        ledger.tax_account *= 1 + rate;
 
     auto positions = ledger.positions();
     bool asset_fee = costs["borrow_source"] == "asset";
@@ -158,7 +164,10 @@ static void benchmark_step(const MonthlyData& data, const Ledger& ledger, Benchm
         total += data.weight[j] * data.total_return[j];
     }
     double dividends = bench.value * yield;
-    bench.tax += bench.tax * data.cash_return[p] - dividends * ledger.rates(p).div;
+    bool reinvest = ledger.cfg["tax"]["savings_growth"] == "strategy";
+    double growth = reinvest ? total : data.cash_return[p];
+    bench.tax += bench.tax * growth - dividends * ledger.rates(p).div;
+    bench.dividend_tax += dividends * ledger.rates(p).div;
     bench.basis += dividends;
     bench.value *= 1 + total;
 }
@@ -169,7 +178,7 @@ static double sample_sd(const Vec& x) {
     return std::sqrt(squares / (x.size() - 1));
 }
 static Json risk_summary(const std::vector<RiskRow>& rows, const Vec& official,
-                         const Vec& constituent) {
+                         const Vec& constituent, std::optional<double> limit) {
     Json out = Json::object();
     if (rows.size() > 1) {
         Vec predicted, active, z;
@@ -178,12 +187,21 @@ static Json risk_summary(const std::vector<RiskRow>& rows, const Vec& official,
             active.push_back(r.active_return);
             z.push_back(r.standardized);
         }
+        double mean = std::accumulate(predicted.begin(), predicted.end(), 0.0) / predicted.size();
+        double realized = sample_sd(active) * std::sqrt(kPeriodsPerYear);
         out["months"] = rows.size();
-        out["predicted_te_mean"] =
-            std::accumulate(predicted.begin(), predicted.end(), 0.0) / predicted.size();
-        out["realized_te_of_holdings"] = sample_sd(active) * std::sqrt(kPeriodsPerYear);
+        out["predicted_te_mean"] = mean;
+        out["predicted_te_max"] = *std::max_element(predicted.begin(), predicted.end());
+        out["realized_te_of_holdings"] = realized;
+        out["realized_over_predicted_te"] = realized / mean;
         // 1 means the risk model's size is right; above 1 it promised too little risk.
         out["bias_statistic"] = sample_sd(z);
+        if (limit) {
+            out["te_limit"] = *limit;
+            out["months_predicted_te_above_limit"] =
+                std::count_if(predicted.begin(), predicted.end(),
+                              [&](double x) { return x > *limit + kTeLimitSlack; });
+        }
     }
     if (official.size() > 1) {
         Vec gap(official.size());
@@ -211,13 +229,18 @@ static std::pair<int, int> date_range(const MonthlyData& data, const Config& cfg
     return {first, stop};
 }
 MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partial,
-                                   ProgressFn progress, double tie_breaker) {
+                                   ProgressFn progress, double tie_breaker,
+                                   const FinalBook* start_book) {
     auto clock = std::chrono::steady_clock::now();
     const auto cfg = resolve_config(partial);
     const auto& run = cfg["run"];
     std::string mode = run["start_mode"];
     if (mode == "file")
-        throw std::runtime_error("Monthly data supports the cash and appreciated starts only");
+        throw std::runtime_error(
+            "Monthly data supports the cash, appreciated and aged starts only");
+    if ((mode == "aged") != (start_book != nullptr))
+        throw std::runtime_error(
+            "An aged start needs start_book, and only an aged start takes one");
     auto [first, stop] = date_range(data, cfg);
     int N = data.n();
     double initial = run["initial_nav"], gain = run["embedded_gain"];
@@ -237,7 +260,7 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
     view.borrow_fee_annual.assign(N, 0.0);
     view.tax_schedule = schedule;
     view.meta = data.meta;
-    Ledger ledger(view, cfg, schedule);
+    Ledger ledger(view, cfg, first, schedule);
     if (mode == "appreciated") {
         int day = view.dates[first] - 800;
         for (int i = 0; i < N; ++i) {
@@ -249,7 +272,25 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
         }
         ledger.cash = 0;
     }
-    BenchmarkValue bench{initial, mode == "appreciated" ? initial / (1 + gain) : initial};
+    double bench_basis = mode == "appreciated" ? initial / (1 + gain) : initial;
+    if (mode == "aged") {
+        if (start_book->date != view.dates[first])
+            throw std::runtime_error(
+                "The aged book must come from a run that ended on this start date");
+        double scale = initial / start_book->nav, cost = 0, value = 0;
+        for (auto lot : start_book->lots) {
+            if (!lot.is_short) {
+                cost += lot.basis * lot.shares;
+                value += lot.shares * view.px(first, lot.asset);
+            }
+            lot.shares *= scale;
+            lot.capacity = 0;
+            ledger.book.add(lot);
+        }
+        ledger.cash = start_book->cash * scale;
+        bench_basis = initial * cost / value;
+    }
+    BenchmarkValue bench{initial, bench_basis};
     FactorRiskModel model(data);
     auto events = period_events(data);
     int every = months_between_rebalances(cfg);
@@ -274,10 +315,22 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
     bool targeted = cfg["tilt"]["mode"] == "te_target";
     if (targeted)
         multiplier = 1.0;
+    bool pinned = cfg["tilt"]["mode"] == "exposure";
+    if (pinned)
+        multiplier = 0.0; // no return forecast in this mode
+    Vec signal_exposures;
+    std::vector<Vec> exposures; // active exposure to each risk-model factor, each rebalance
 
+    bool reinvest = cfg["tax"]["savings_growth"] == "strategy";
+    Json liquidation = nullptr;
     for (int t = first; t <= stop; ++t) {
+        double month_cash = t > first ? data.cash_return[t - 1] : 0.0;
         if (t > first) {
+            double nav_before = ledger.nav(t - 1), saved_before = ledger.tax_account;
             advance(data, cfg, ledger, t - 1, events, result.actions);
+            if (reinvest) // tax saved (or paid) earns what the strategy earned over the month,
+                          // as if put into (or taken out of) the portfolio; trades do not change
+                ledger.tax_account += saved_before * (ledger.nav(t) / nav_before - 1);
             benchmark_step(data, ledger, bench, t - 1);
         }
         bool final = t == stop, liquidate = final && run["liquidate_at_end"].get<bool>();
@@ -326,6 +379,31 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
                         {day, data.asset_ids[universe[j]], q.w0[j], w[j], q.wb[j]});
             }
             double te = tracking_error(q, w);
+            {
+                int K = model.k();
+                auto X = model.exposures(t, universe);
+                Vec active(K, 0.0);
+                double signal = 0;
+                for (int j = 0; j < q.n; ++j) {
+                    double gap = w[j] - q.wb[j];
+                    for (int c = 0; c < K; ++c)
+                        active[c] += X[static_cast<std::size_t>(j) * K + c] * gap;
+                    signal += q.exposure_signal[j] * gap;
+                }
+                exposures.push_back(std::move(active));
+                signal_exposures.push_back(signal);
+                if (pinned) {
+                    double aim = cfg["tilt"]["exposure"], miss = aim - signal;
+                    if (cfg["tilt"]["exposure_bound"] == "equal")
+                        miss = std::abs(miss);
+                    if (miss > kExposureTol * aim + 1e-4) {
+                        char text[200];
+                        std::snprintf(text, sizeof text, "%s: %s (%.4f against %.4f)",
+                                      date.c_str(), kExposureMissed, signal, aim);
+                        warnings.push_back(text);
+                    }
+                }
+            }
             log_rebalance(res, warnings, day, q, r, w, executed.cost, te);
             // Risk check: what these holdings then did against the index over the next month.
             double index_return = 0, held = 0, invested = 0;
@@ -344,6 +422,9 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
         }
         max_loss = std::max(max_loss, ledger.counters.net_loss());
         if (liquidate) {
+            auto before = path_row(ledger, bench, view.dates[t], ledger.nav(t), month_cash);
+            result.path.push_back(before);
+            double bench_owed = (bench.value - bench.basis) * ledger.rates(t).lt;
             res.equity.push_back(equity_row(ledger, bench, t, false));
             pre = compute_metrics(res, ledger.counters, initial, max_loss, kPeriodsPerYear);
             res.equity.pop_back();
@@ -353,10 +434,16 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
             res.trades.insert(res.trades.end(), sold.trades.begin(), sold.trades.end());
             bench.liquidate(ledger, t);
             max_loss = std::max(max_loss, ledger.counters.net_loss());
+            auto after = path_row(ledger, bench, before.date, ledger.nav(t), 0.0);
+            liquidation = liquidation_record(before, after, before.values[0], ledger.nav(t), bench,
+                                             bench_owed);
         }
         if (rebalance || final)
             res.tax.push_back(tax_row(ledger, t, previous, initial));
         res.equity.push_back(equity_row(ledger, bench, t, rebalance));
+        if (!liquidate)
+            result.path.push_back(
+                path_row(ledger, bench, view.dates[t], ledger.nav(t), month_cash));
         if (progress)
             progress(double(t - first + 1) / (stop - first + 1),
                      "Month " + std::to_string(t - first + 1) + "/" +
@@ -380,11 +467,41 @@ MonthlyResult run_monthly_backtest(const MonthlyData& data, const Config& partia
         std::count_if(warnings.begin(), warnings.end(), [](const std::string& w) {
             return w.find(kTurnoverLifted) != std::string::npos;
         });
-    summary["risk_model_check"] = risk_summary(result.risk, official, constituent);
+    summary["counts"]["exposure_target_missed"] =
+        std::count_if(warnings.begin(), warnings.end(), [](const std::string& w) {
+            return w.find(kExposureMissed) != std::string::npos;
+        });
+    // Active exposure of the held portfolio to the signal, in standard deviations of the signal.
+    summary["signal_exposure_mean"] = signal_exposures.empty() ? 0.0 : mean(signal_exposures);
+    summary["signal_exposure_min"] =
+        signal_exposures.empty()
+            ? 0.0
+            : *std::min_element(signal_exposures.begin(), signal_exposures.end());
+    summary["risk_model_check"] = risk_summary(result.risk, official, constituent, te_limit(cfg));
     Json actions = Json::object();
     for (auto& a : result.actions)
         actions[a.treatment] = actions.value(a.treatment, 0) + 1;
     summary["corporate_actions"] = actions;
+    summary["after_tax_bases"] = after_tax_results(result.path, liquidation, initial);
+    summary["liquidation"] = liquidation;
+    auto names = model.factor_names();
+    Json active = Json::object();
+    for (std::size_t c = 0; c < names.size(); ++c) {
+        double total = 0;
+        for (auto& x : exposures)
+            total += x[c];
+        active[names[c]] = exposures.empty() ? 0.0 : total / exposures.size();
+    }
+    summary["active_exposures_mean"] = active;
+    // What an aged start of a later run needs (meaningful when this run does not liquidate).
+    auto& book = result.final_book;
+    book.date = view.dates[stop];
+    book.nav = ledger.nav(stop);
+    book.cash = ledger.cash;
+    for (int i = 0; i < N; ++i)
+        for (auto& lot : ledger.book.lots(i))
+            if (lot.shares > 1e-12)
+                book.lots.push_back(lot);
     return result;
 }
 void write_monthly_run(const MonthlyResult& result, const std::filesystem::path& out) {
@@ -400,5 +517,13 @@ void write_monthly_run(const MonthlyResult& result, const std::filesystem::path&
                 {"date", "asset_id", "event", "treatment", "shares", "value_per_share"}, actions);
     write_table(out / "risk_check.csv", {"date", "predicted_te", "active_return", "standardized"},
                 risk);
+    Json path = Json::array();
+    for (auto& row : result.path) {
+        Json line = Json::array({iso_from_days(row.date)});
+        for (double x : row.values)
+            line.push_back(x);
+        path.push_back(line);
+    }
+    write_table(out / "monthly_path.csv", kPathColumns, path);
 }
 } // namespace talsopt

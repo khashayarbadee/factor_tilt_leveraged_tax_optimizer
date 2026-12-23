@@ -72,7 +72,7 @@ function buildForm(){
         const l=node("label",undefined,d);l.className="check";enabled=node("input",undefined,l);enabled.type="checkbox";l.append("Enable "+ui.label);
         enabled.addEventListener("change",refresh);
       }
-      const element=numeric(d,id,ui,(rule.default??.04)*(ui.mult||1),kind==="slider");
+      const element=numeric(d,id,ui,(rule.default??ui.enabled_value??.04)*(ui.mult||1),kind==="slider");
       controls[key]={kind,element,enabled,mult:ui.mult||1};
       if(key==="exposure.long_max"||key==="exposure.short_max")element.addEventListener("input",()=>{
         const pair=[Number(controls["exposure.long_max"].element.value),Number(controls["exposure.short_max"].element.value)];

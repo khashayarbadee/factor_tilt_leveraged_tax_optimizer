@@ -1,4 +1,5 @@
 #include "talsopt/ledger.hpp"
+#include "talsopt/dates.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -8,6 +9,7 @@ Ledger::Ledger(const Dataset& data, const Config& configuration, int first)
       schedule(ds.tax_schedule), borrow_(borrow_vector(ds, cfg)) {
     const auto& mode = cfg["run"]["start_mode"];
     int day = ds.dates[first];
+    first_year = last_year = calendar_year(day);
     if (!cfg["tax"]["schedule_file"].is_null()) {
         auto filename = cfg["tax"]["schedule_file"].get<std::string>();
         if (!ds.directory.empty())
@@ -35,10 +37,12 @@ Ledger::Ledger(const Dataset& data, const Config& configuration, int first)
             cash -= book.position_shares(i) * ds.px(first, i);
     }
 }
-Ledger::Ledger(const Dataset& data, const Config& configuration,
+Ledger::Ledger(const Dataset& data, const Config& configuration, int first,
                std::map<int, std::array<double, 3>> given)
     : ds(data), cfg(configuration), cash(cfg["run"]["initial_nav"]), book(ds.n()),
-      schedule(std::move(given)), borrow_(borrow_vector(ds, cfg)) {}
+      schedule(std::move(given)), borrow_(borrow_vector(ds, cfg)) {
+    first_year = last_year = calendar_year(ds.dates[first]);
+}
 Vec Ledger::positions() const {
     Vec shares(ds.n());
     for (int i = 0; i < ds.n(); ++i)
@@ -59,6 +63,8 @@ double Ledger::short_term_net(int day) const {
     return it == st_net.end() ? 0. : it->second;
 }
 double Ledger::capital_tax_on(double gain, bool long_term, int day) {
+    if (cfg["tax"]["investor_type"] == "limited_gains")
+        return limited_gains_tax(gain, long_term, day);
     auto r = rates_for(day, cfg, schedule);
     if (long_term)
         return r.lt * gain;
@@ -73,14 +79,62 @@ double Ledger::capital_tax_on(double gain, bool long_term, int day) {
     net += gain;
     return year_tax(before + gain) - year_tax(before);
 }
-void Ledger::realize(double gain, bool long_term, int day) {
+// Change in all years' tax from one item, for an investor with limited outside gains.
+//
+// Each tax year the investor has outside long-term gains of outside_gains_annual times the
+// starting value. The year's items net short against short and long against long, then across;
+// a net loss offsets the outside gains, and what is left is carried forward, keeping its
+// character. The tax booked is the change in (tax with the portfolio - tax on the outside gains
+// alone), summed over every year so far, so a carried loss counts in the years it is used.
+double Ledger::limited_gains_tax(double gain, bool long_term, int day) {
+    int year = calendar_year(day);
+    double before = limited_gains_total();
+    auto& items = year_net[year];
+    items[long_term ? 1 : 0] += gain;
+    if (!long_term)
+        st_net[year] = items[0]; // the optimizer values losses as for an lt_only investor
+    last_year = std::max(last_year, year);
+    return limited_gains_total() - before;
+}
+double Ledger::limited_gains_total() const {
+    double outside = cfg["tax"]["outside_gains_annual"].get<double>() *
+                     cfg["run"]["initial_nav"].get<double>();
+    double total = 0, carry_st = 0, carry_lt = 0;
+    for (int year = first_year; year <= last_year; ++year) {
+        auto r = rates_for(days_from_iso(std::to_string(year) + "-07-01"), cfg, schedule);
+        auto found = year_net.find(year);
+        double st = found == year_net.end() ? 0 : found->second[0];
+        double lt = found == year_net.end() ? 0 : found->second[1];
+        double s = st + carry_st, g = lt + carry_lt + outside, tax;
+        if (s >= 0 && g >= 0) {
+            tax = r.st * s + r.lt * g;
+            carry_st = carry_lt = 0;
+        } else if (s < 0 && g >= 0) { // a short-term loss nets against long-term gains
+            tax = r.lt * std::max(s + g, 0.);
+            carry_st = std::min(s + g, 0.);
+            carry_lt = 0;
+        } else if (s >= 0) { // a long-term loss nets against short-term gains
+            tax = r.st * std::max(s + g, 0.);
+            carry_st = 0;
+            carry_lt = std::min(s + g, 0.);
+        } else {
+            tax = 0;
+            carry_st = s;
+            carry_lt = g;
+        }
+        total += tax - r.lt * outside;
+    }
+    return total;
+}
+void Ledger::realize(double gain, bool long_term, int day, bool is_short) {
+    counters.book_side(is_short, long_term, std::abs(gain), gain < 0);
     if (gain >= 0)
         (long_term ? counters.lt_gain : counters.st_gain) += gain;
     else
         (long_term ? counters.lt_loss : counters.st_loss) -= gain;
     double tax = capital_tax_on(gain, long_term, day);
     tax_account -= tax;
-    counters.capital_tax += tax;
+    counters.book_capital_tax(tax, long_term);
 }
 void Ledger::accrue_interest_and_borrow(int t) {
     const auto& c = cfg["costs"];
@@ -141,9 +195,10 @@ void Ledger::close_position(int asset, double quantity, int t, double price, int
         double gain = gain_per_share(lot, price);
         bool lt = is_long_term(lot, day);
         if (gain < 0) // only the part not caught by the wash-sale rule
-            realize(gain * wash_on_close(*this, lot, closed, -gain, day, lt), lt, day);
+            realize(gain * wash_on_close(*this, lot, closed, -gain, day, lt), lt, day,
+                    lot.is_short);
         else
-            realize(gain * closed, lt, day);
+            realize(gain * closed, lt, day, lot.is_short);
         cash += (lot.is_short ? -1 : 1) * price * closed;
     }
     book.remove_empty(asset);
