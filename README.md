@@ -84,7 +84,7 @@ ctest --test-dir build -C Release -L fast --output-on-failure
 ctest --test-dir build -C Release --parallel 5 --output-on-failure
 ```
 
-The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
+The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. Without CMake on your PATH, run `.\build\Release\talsopt_tests.exe` from the repository folder: the same tests, one after another, in about seven minutes. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
 
 ## Folders
 

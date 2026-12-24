@@ -21,6 +21,14 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - name: Tests of the engines
         run: ctest --test-dir build -C Release --parallel 4 --output-on-failure
+      - name: Show failed checks
+        if: failure()
+        shell: bash
+        run: |
+          log=build/Testing/Temporary/LastTest.log
+          if [ -f "$log" ]; then
+            echo "::error title=Failed checks::$(grep -aE 'TEST CASE|ERROR|values|assertions' "$log" | head -80 | sed 's/%/%25/g; s/\r//; s/$/%0A/' | tr -d '\n')"
+          fi
       - name: No private content
         run: python tools/check_hygiene.py
       - name: Tests of the tools
