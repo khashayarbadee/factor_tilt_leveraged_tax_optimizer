@@ -1,6 +1,6 @@
 # Tax-aware long/short factor-tilt optimizer (C++)
 
-[![tests](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml/badge.svg)](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml)
+[![tests](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml)
 
 A portfolio optimizer and backtester for a taxable investor who holds an index with a factor tilt, long only or with a short book. At each rebalance it weighs the factor forecast, tracking error, trading and borrowing costs, and the tax on every lot it could sell. Between rebalances it keeps the books: cash, tax lots, dividends, borrow fees, taxes and wash sales.
 
@@ -84,7 +84,7 @@ ctest --test-dir build -C Release -L fast --output-on-failure
 ctest --test-dir build -C Release --parallel 5 --output-on-failure
 ```
 
-The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. Without CMake on your PATH, run `.\build\Release\talsopt_tests.exe` from the repository folder: the same tests, one after another, in about seven minutes. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
+The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. Without CMake on your PATH, run `.\build\Release\talsopt_tests.exe` from the repository folder: the same tests, one after another, in about seven minutes. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. On Linux the stored results of the four cases do not match yet; all other tests pass there. `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
 
 ## Folders
 

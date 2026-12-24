@@ -21,7 +21,7 @@ where $D_i$ is specific variance, $IC$ is the assumed information coefficient, a
 The linear risk model has exposure matrix $X$, diagonal annual factor covariance $\Sigma$, and diagonal specific variance $D$. The market factor occupies the first column; remaining columns represent sectors.
 
 $$
-\Omega=X\Sigma X^\mathsf{T}+\operatorname{diag}(D),
+\Omega=X\Sigma X^\mathsf{T}+\mathrm{diag}(D),
 \qquad
 TE(w)=\sqrt{(w-w_b)^\mathsf{T}\Omega(w-w_b)}.
 $$
@@ -206,7 +206,7 @@ The net capital loss ratio is recognized cumulative capital losses less realized
 
 ## 6. Closed-form verification
 
-The first reference test uses three equal-weight assets, no costs, a fully flat start and only a binding net-exposure equality. Let $A=X\Sigma X^\mathsf{T}+\operatorname{diag}(D)$. The first-order condition is
+The first reference test uses three equal-weight assets, no costs, a fully flat start and only a binding net-exposure equality. Let $A=X\Sigma X^\mathsf{T}+\mathrm{diag}(D)$. The first-order condition is
 
 $$
 w=w_b+\frac1\gamma A^{-1}(\alpha-\lambda\mathbf1),
