@@ -91,7 +91,7 @@ function getConfig(){
     else if(c.kind==="text")value=c.element.value||null;
     else if(c.kind==="select"||c.kind==="radio")value=spec[key].type==="integer"?Number(c.element.value):c.element.value;
     else if(c.kind==="optional"&&!c.enabled.checked)value=null;
-    else value=Number(c.element.value)/c.mult;
+    else value=Number((Number(c.element.value)/c.mult).toFixed(12)); // 23.8% is 0.238 exactly, as in a settings file
     result[group][name]=value;
   }
   result.run.start_date=$("firstDate").value;

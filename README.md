@@ -1,120 +1,130 @@
-# Tax-aware long/short factor-tilt optimizer
+# Tax-aware long/short factor-tilt optimizer (C++)
 
-Research code for monthly or configurable single-period portfolio optimization with factor forecasts, tracking error, capital gain and loss tax lots, wash-sale accounting, trading and borrowing costs, and exposure limits.
+[![tests](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml/badge.svg)](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer/actions/workflows/tests.yml)
+
+A portfolio optimizer and backtester for a taxable investor who holds an index with a factor tilt, long only or with a short book. At each rebalance it weighs the factor forecast, tracking error, trading and borrowing costs, and the tax on every lot it could sell. Between rebalances it keeps the books: cash, tax lots, dividends, borrow fees, taxes and wash sales.
+
+It answers questions such as: how much does tax-aware trading add after tax, how does that change from 100/0 to 250/150, and what is left after a final sale?
 
 ![Dashboard](docs/img/dashboard.png)
 
-The public example is generated locally from a deterministic synthetic market. The same documented CSV schema accepts user-supplied fixed-cohort historical data. A separate monthly engine runs point-in-time data for an index whose members change, with mergers, spin-offs, special payments and delistings, and a dated factor risk model. The interfaces support long/short books from 100/0 to 250/150 (held at that size by default, or used as ceilings), custom limits, factor weights, tax rates, rebalance frequency, investor types, start mode and optional final liquidation.
+The picture shows made-up data. This repository holds no market data.
 
-The sister GitHub repository for the Python implementation is `factor_tilt_leveraged_tax_optimizer_py`.
+## What it does
 
-## Read the model
+- Long and short books of a set size, from 100/0 to 250/150 or any other, or as upper limits.
+- Tilt set by strength, by a tracking-error target, or by the exposure to the signal.
+- Limits on beta, sectors, positions, turnover and share of daily volume.
+- Tax lots with short- and long-term rates, wash sales, and three kinds of investor: all losses usable, long-term gains only, or limited outside gains with losses carried forward.
+- Tax-aware and tax-blind runs of the same case, starts from cash or from an appreciated portfolio, and an optional final sale.
+- Two engines. The **daily** engine runs a fixed list of stocks. The **monthly** engine runs an index whose members change, with mergers, spin-offs, delistings and a factor risk model that uses only past data.
 
-- [Step-by-step demonstration](docs/walkthrough.md)
-- [Mathematical formulation and worked examples](docs/model.md)
-- [CSV input schema and data preparation](docs/data_contract.md)
-- [Monthly engine: changing stock list, corporate actions and risk model](docs/monthly_engine.md)
-- [Cross-implementation verification](docs/cross_check.md)
-- [How closely OSQP and Clarabel agree](docs/solver_agreement_osqp_vs_clarabel.md)
-- [Performance measurements](docs/benchmarks.md)
+There is a [Python version](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer_py) with the same settings, files and rules. This one solves with OSQP only. It refuses the two settings that need the Clarabel solver of the Python version: the hard tracking-error limit and the pinned signal exposure.
 
-## C++ implementation
+## Build
 
-C++20. The core assembles a sparse diagonal-Hessian QP and calls OSQP 1.0.0 directly. The web UI is compiled into a local executable using embedded HTML, JavaScript and CSS. Dependencies are pinned in CMake and the application runs offline after the source build.
+You need a C++20 compiler, CMake 3.24 or later and Git. The first build downloads the pinned libraries (OSQP, nlohmann/json, cpp-httplib, doctest); after that the programs run offline.
 
-### Build on Windows
-
-Install a C++20-capable Visual Studio toolchain with CMake 3.24 or later. From the repository root in PowerShell:
+On Windows, install Visual Studio 2022 or later, or its Build Tools, with "Desktop development with C++". Then in PowerShell, from the repository folder:
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 18 2026" -A x64
-cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
+.\scripts\build.ps1
 ```
 
-For Visual Studio 2022, replace the generator with `Visual Studio 17 2022`. Alternatively run `scripts/build.ps1` (set `-Generator "Visual Studio 17 2022"` as needed). CMake presets for Visual Studio and Ninja are provided. A short checkout path helps Windows toolchains handle dependency paths.
+The script finds the CMake that comes with Visual Studio. If CMake is on your PATH, this does the same:
 
-### Open the UI
+```powershell
+cmake -S . -B build
+cmake --build build --config Release --parallel
+```
+
+On Linux the same two `cmake` lines work, and the programs are in `build/` instead of `build\Release\`. Keep the folder path short on Windows.
+
+## Run the dashboard
 
 ```powershell
 .\scripts\run_ui.ps1
 ```
 
-Or run:
+Then open [http://127.0.0.1:8765](http://127.0.0.1:8765). The program behind it is `talsopt_ui --port 8765 --data-root data --out-root out/ui`. It answers only to your own computer. The dashboard uses the daily engine.
 
-```powershell
-.\build\Release\talsopt_ui.exe --port 8765 --data-root data --out-root out/ui
-```
+## Run from the command line
 
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765). The server listens on loopback. Enter a folder name inside the configured data root to load a local dataset, or generate a synthetic preset. Results are written to the output root and can be downloaded in the browser.
-
-### Run without the UI
+Daily engine, about ten seconds:
 
 ```powershell
 .\build\Release\talsopt.exe gen --preset small --seed 42 --out data/synth_small
-.\build\Release\talsopt.exe validate-data --data data/synth_small
-.\build\Release\talsopt.exe run --data data/synth_small --config examples/base.json --out out/demo --set run.end_date=2016-12-08
+.\build\Release\talsopt.exe run --data data/synth_small --config examples/base.json --set run.end_date=2016-12-08 --out out/demo
 ```
 
-Monthly data with a changing stock list (see [the monthly engine](docs/monthly_engine.md)):
+Monthly engine, ten years, a little over a minute:
 
 ```powershell
-.\build\Release\talsopt.exe gen-monthly --stocks 120 --months 60 --seed 42 --out data/monthly_synthetic
+.\build\Release\talsopt.exe gen-monthly --stocks 120 --months 121 --seed 42 --out data/monthly_synthetic
 .\build\Release\talsopt.exe run --data data/monthly_synthetic --set exposure.max_pos_long=0.08 --out out/monthly_demo
 ```
 
-### Verify the installation
+Each run prints its main results and writes `summary.json` and CSV tables to the `--out` folder. Change any setting with `--set section.key=value`, for example `--set tax.aversion=0` for the tax-blind twin. `talsopt --help` lists all commands.
+
+## Guides
+
+- [Walkthrough](docs/walkthrough.md): run a case and read the output
+- [Settings](docs/settings.md): every setting, its default and what it does
+- [Mathematical model](docs/model.md), with worked examples
+- [Monthly engine](docs/monthly_engine.md): input files, corporate actions, risk model
+- [Data files of the daily engine](docs/data_contract.md)
+- [Do the Python and C++ engines agree?](docs/cross_check.md)
+- [How closely OSQP and Clarabel agree](docs/solver_agreement_osqp_vs_clarabel.md)
+- [Speed](docs/benchmarks.md)
+
+## Tests
 
 ```powershell
 ctest --test-dir build -C Release -L fast --output-on-failure
-ctest --test-dir build -C Release -L all --output-on-failure
-python tools/check_hygiene.py
-python tools/test_hygiene.py
-python tools/ui_smoke.py build/Release/talsopt_ui.exe
+ctest --test-dir build -C Release --parallel 5 --output-on-failure
 ```
 
-The command `talsopt bench` runs the two-year timing protocol. See the measured [benchmark results](docs/benchmarks.md).
+The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
 
-### Repository layout
+## Folders
 
 ```text
-include/talsopt/   public model and engine headers
-src/               sparse QP, generator, ledger and simulation
-apps/cli/          native command line
-apps/ui/           embedded local web server and job processing
-web/               local browser UI and charts
-cmake/             pinned C++ dependencies and web asset embedding
-config/            shared version-one configuration specification
-examples/          portable scenarios
-docs/              model, demonstration, diagrams, verification
-tests/             numerical and integration tests
-tools/             hygiene, report comparison and UI API smoke test
-scripts/           local Windows build and launch utilities
-data/              git-ignored local input datasets
-out/               git-ignored reports
-bench/             git-ignored timing results
+include/talsopt/   headers
+src/               the engines, optimizer, tax lots and made-up data
+apps/cli/          command line
+apps/ui/, web/     dashboard
+config/            list of settings, shared with the Python version
+examples/          settings files to start from
+docs/              guides
+tests/             tests
+tools/             compare two runs, check the repository for private content
+scripts/, cmake/   build and start scripts
+data/, out/        your data and results; Git ignores both
 ```
 
-## Configuration and reports
+## Limits you should know
 
-The JSON defaults and validation rules are shared with the sister implementation. Use `examples/base.json` or one of the leverage scenarios. Any config key can be overridden using `--set section.key=value`. The engine exports `summary.json`, `equity_curve.csv`, `weights.csv`, `trades.csv`, `tax_ledger.csv`, `rebalance_log.csv` and `limits_check.csv`; the monthly engine adds `corporate_actions.csv`, `risk_check.csv` and `monthly_path.csv` (one row per month, from which `summary.json` scores after-tax results on the compounded basis used in published studies). The summary includes the numerical backend, diagnostics and `limits_check`, which says whether the beta band and the industry limit held at every rebalance.
+- A research simulation, not a trading system: it sends no orders.
+- Taxes are simplified. Flat rates, or one set of rates a year; no state detail. Losses are used at once unless you choose the `limited_gains` investor. The wash-sale rule is applied per security in one account.
+- Shares are fractional, and trades fill at the close plus a cost model.
+- The daily engine assumes a fixed list of stocks, no splits or mergers, and a fixed risk model. For history, use the monthly engine.
+- The buy-or-sell side of each stock is chosen by a two-step rule, not by an exact search. Small rounding differences can send a long run down another path, so single runs are noisy. Compare averages over many start dates, from one solver ([details](docs/cross_check.md)).
+- In the monthly engine, the after-tax results after a final sale whose names end in `_compounded` overstate the final tax, most at high leverage. They are kept for comparison only ([details](docs/monthly_engine.md#output-files)).
+- The made-up data shows how the method works. It says nothing about real returns.
+- Rebalances that could not be solved, books short of their size and lifted limits are listed under `warnings` in `summary.json`. Read them before you use a result.
 
-For paired runs, Python's direct OSQP backend uses the same sparse variable and row ordering as C++. Both implementations pass the data and matched-backend comparison protocol on the checked examples. The CVXPY/Clarabel reference offers a second numerical solution. For one optimization the two solvers agree to about $10^{-6}$ at the default tolerance and $10^{-9}$ at the tightest; whole backtests still separate after a few rebalances, because the buy-or-sell choice for stocks the first step left untouched is decided by rounding noise ([details](docs/solver_agreement_osqp_vs_clarabel.md)). This engine has no Clarabel backend, so it refuses the two settings that need one (the tracking-error limit and the pinned signal exposure), as Python's OSQP option does.
+## Cite
 
-## Scope and assumptions
+If you use this code, please cite it. GitHub's "Cite this repository" button gives the entry, from [CITATION.cff](CITATION.cff). Name the version you used, such as v0.2.0. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-Both engines use fractional shares and immediate use of realized loss credits. The daily engine assumes a fixed universe and fixed benchmark share counts, daily complete prices and dividends, and static factor covariance and specific risk. The monthly engine handles a changing stock list, corporate actions and a dated risk model ([details and its own limits](docs/monthly_engine.md)). Detailed household tax rules, loss carryforwards and live order execution require further modeling. With `exposure.book_rule` set to `required` (the default) the long and short books are held at their configured sizes whenever the other limits allow; with `ceiling` they are upper limits only. Infeasible rebalances and residual tracking-error-cap breaches appear in the diagnostics.
+## Research behind the method
 
-## Research references
-
-- Moehle, Kochenderfer, Boyd and Ang (2021), *Journal of Optimization Theory and Applications*, tax-aware portfolio construction via convex optimization.
-- Boyd et al. (2017), *Foundations and Trends in Optimization*, multi-period trading via convex optimization.
-- Goldberg, Cai and Schneider (2024), *Journal of Asset Management*, 25, 445–459.
-- Krasner and Sosner (2024), *Journal of Wealth Management*, 27(1).
-- Constantinides (1983), *Journal of Political Economy*, capital gain/loss timing.
-
-This is a simulation for research. It is not tax or investment advice.
+- Constantinides, G. (1983). Capital market equilibrium with personal tax. *Econometrica*, 51(3).
+- Boyd, S., et al. (2017). Multi-period trading via convex optimization. *Foundations and Trends in Optimization*, 3(1).
+- Moehle, N., Kochenderfer, M., Boyd, S. and Ang, A. (2021). Tax-aware portfolio construction via convex optimization. *Journal of Optimization Theory and Applications*, 189.
+- Goldberg, L., Cai, T. and Schneider, B. (2024). *Journal of Asset Management*, 25, 445-459.
+- Krasner, S. and Sosner, N. (2024). *Journal of Wealth Management*, 27(1).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). This is a simulation for research. It is not tax or investment advice.

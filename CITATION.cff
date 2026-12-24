@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Tax-aware long/short factor-tilt optimizer (C++)"
+abstract: >-
+  A portfolio optimizer and backtester for a taxable investor who holds an index with a factor tilt, long only or with
+  a short book. It weighs the forecast, tracking error, costs and the tax on every lot, and keeps tax lots, wash sales
+  and costs between rebalances. Written in C++; a Python version has the same settings and rules.
+authors:
+  - family-names: "Badiee Jariani"
+    given-names: "Khashayar"
+version: "0.2.0"
+date-released: "2026-12-24"
+license: MIT
+repository-code: "https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer"
+keywords:
+  - portfolio optimization
+  - tax-aware investing
+  - tax-loss harvesting
+  - long-short equity
+  - factor investing
+  - backtesting

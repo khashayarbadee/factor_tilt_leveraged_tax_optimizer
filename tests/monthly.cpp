@@ -3,6 +3,7 @@
 #include "talsopt/csv.hpp"
 #include "talsopt/dates.hpp"
 #include "talsopt/monthly.hpp"
+#include <chrono>
 #include <cmath>
 #include <doctest/doctest.h>
 #include <fstream>
@@ -34,9 +35,18 @@ static Json tilted(Json extra = Json::object()) {
     cfg.merge_patch(extra);
     return cfg;
 }
+// A folder of this test process only, so parts of the suite can run at the same time.
 static fs::path test_folder(const std::string& name) {
-    auto dir = fs::temp_directory_path() / "talsopt_monthly_tests" / name;
-    fs::remove_all(dir);
+    static const struct Root {
+        fs::path path = fs::temp_directory_path() /
+                        ("talsopt-monthly-" +
+                         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ~Root() {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } root;
+    auto dir = root.path / name;
     fs::create_directories(dir);
     return dir;
 }

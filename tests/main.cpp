@@ -2,5 +2,5 @@
 #include "talsopt/version.hpp"
 #include <doctest/doctest.h>
 TEST_CASE("Version") {
-    CHECK(talsopt::kVersion == "0.1.0");
+    CHECK(talsopt::kVersion == "0.2.0");
 }

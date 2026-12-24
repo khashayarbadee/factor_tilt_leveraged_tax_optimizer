@@ -24,7 +24,7 @@ def make_table(left, right):
             abs(float(a[x]) - float(b[x])) <= 0.001 for x in ("cagr_pretax", "cagr_aftertax")
         )
         pa, pb = float(a["total_s"]), float(b["total_s"])
-        ratio = f"{pa / pb:.2f}x" if matched and pb else "—"
+        ratio = f"{pa / pb:.2f}x" if matched and pb else "n/a"
         rows.append(
             f"| {key[0]} | {key[1]} | {a['n']} | {pa:.3f} | {pb:.3f} | {ratio} | "
             f"{float(a['solve_ms_median']):.2f} | {float(b['solve_ms_median']):.2f} | "

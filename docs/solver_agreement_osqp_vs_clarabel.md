@@ -23,7 +23,7 @@ So tighter OSQP settings do close the gap for a single optimization, down to abo
 
 ## Why whole backtests still separate
 
-After the first step, the engine decides for each stock with a loss lot whether it may only be sold or only be bought in the second step (a wash-sale rule: a stock cannot be sold at a loss and bought in the same month). The rule, the same in both projects, is "sell side if the first step sold more of its lots than it bought, buy side otherwise" (`src/optimizer.cpp`, line 25). For a stock the first step neither sold nor bought, both amounts are zero up to solver rounding, so the side is decided by which rounding error is larger.
+After the first step, the engine decides for each stock with a loss lot whether it may only be sold or only be bought in the second step (a wash-sale rule: a stock cannot be sold at a loss and bought in the same month). The rule, the same in both projects, is "sell side if the first step sold more of its lots than it bought, buy side otherwise" (`guess` in `src/optimizer.cpp`). For a stock the first step neither sold nor bought, both amounts are zero up to solver rounding, so the side is decided by which rounding error is larger.
 
 | Month | Stocks with a loss lot | Decided by a gap under $10^{-6}$ | Sides different from Clarabel 1e-10 |
 |---|---|---|---|
@@ -47,7 +47,7 @@ The same 30-month run (60 stocks, 130/30 with the tilt on, seed-7 Python data) w
 
 C++ and Python on OSQP at the same tolerance give the same weights (to $10^{-11}$) for the first three rebalances and then separate the same way, because their rounding errors differ in the last digits.
 
-A scratch test (not in either engine) treated a gap under $10^{-6}$ as "neither", which then always means the buy side. OSQP then stayed within $6\times10^{-6}$ of Clarabel for eight rebalances instead of two, and separated at the ninth, where OSQP's second step failed its check and fell back to the first step's answer. With that rule Clarabel's own CAGR on this run moved from 14.30% to 15.90%: the tie rule changes results as much as the choice of solver. It was not adopted here, because this engine follows Python's rule; it is a question for the Python project.
+A scratch test (not in either engine) treated a gap under $10^{-6}$ as "neither", which then always means the buy side. OSQP then stayed within $6\times10^{-6}$ of Clarabel for eight rebalances instead of two, and separated at the ninth, where OSQP's second step failed its check and fell back to the first step's answer. With that rule Clarabel's own CAGR on this run moved from 14.30% to 15.90%: the tie rule changes results as much as the choice of solver. It was not adopted. A later test on real monthly data, over several hundred runs of the Python project, found that single runs move but averages over many start dates hardly do, so both projects keep the simple rule.
 
 ## The two months OSQP cannot solve
 
@@ -63,10 +63,10 @@ On the real data with the 130/30 four-factor settings, OSQP (in both languages) 
 | Adjusted every 200 iterations | solved in 13,450, $6.3\times10^{-6}$ | solved in 13,300, $2.3\times10^{-7}$ |
 | OSQP's own default (adjusted on a timer) | same as every 100 | same as every 100 |
 
-So a fixed interval of 100 or 200 solves both months, within $6\times10^{-6}$ of Clarabel, and still gives the same numbers on any machine (OSQP's own timer-based default does too here, but its numbers can change with the machine's speed). It was not adopted here: it would change this engine's results on other months as well, and the two projects should keep the same settings. It is a question for the Python project, together with the tie rule above.
+So a fixed interval of 100 or 200 solves both months, within $6\times10^{-6}$ of Clarabel, and still gives the same numbers on any machine (OSQP's own timer-based default does too here, but its numbers can change with the machine's speed). It was not adopted: it would change results on other months as well, and the two projects should keep the same settings.
 
 ## What this means
 
-- For the paper, results should come from one engine and one solver, with the others used as checks; differences between runs of the size shown above are differences between equally valid solver paths.
+- The results of one study should come from one engine and one solver, with the others used as checks; differences between runs of the size shown above are differences between equally valid solver paths.
 - C++ matches Python's OSQP option: the same problem, the same rules and the same first rebalances to 10 digits. It cannot match Clarabel's path digit for digit, and neither can Python's own OSQP option.
 - The tracking-error limit and the pinned signal exposure are modeled for Clarabel only in Python (the limit is a quadratic constraint), so this engine refuses them, as Python's OSQP option does.

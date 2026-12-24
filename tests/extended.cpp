@@ -2,7 +2,7 @@
 #include "talsopt/dates.hpp"
 #include <doctest/doctest.h>
 using namespace talsopt;
-TEST_CASE("I5 statistical net-loss sanity [slow]") {
+TEST_CASE("Tax-aware runs realize more net losses [slow]") {
     int passes = 0;
     for (int seed = 1; seed <= 6; ++seed) {
         auto ds = generate("small", seed);

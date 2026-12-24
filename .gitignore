@@ -1,6 +1,8 @@
-# Data: the whole data/ folder stays on this computer and is never committed (licensed data and local notes).
-# The leading slash matters: src/data/ is code.
+# Your data and results stay on your computer. The leading slash matters: src/data/ would be code.
 /data/
+/out/
+/bench/
+/logs/
 *.csv
 *.parquet
 *.xlsx
@@ -8,38 +10,27 @@
 *.feather
 *.pkl
 *.h5
+*.hdf5
+*.npy
+*.npz
 *.db
 *.sqlite
 *.zip
-
-# Run logs
-logs/*
-!logs/.gitkeep
 *.log
+!tests/golden/**/*.csv
 
-# Secrets and settings of this computer
+# Passwords, keys and anything marked local
 .env
 .env.*
 *.key
 *.pem
-*credentials*
-# Local authentication files
-.pgpass
-pgpass.conf
-*pgpass*
-.netrc
+*credential*
 *password*
 *secret*
-# a login module or note written by hand. A login typed into a file that is already in git is NOT protected.
 *login*
-*_user.local.*
-*_config.local.*
-*login.local.*
-secrets.*
-*_secrets.*
-*.local.yaml
-*.local.yml
-*.local.md
+*pgpass*
+.netrc
+*.local.*
 
 # Python
 .venv/
@@ -49,10 +40,16 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
-.ipynb_checkpoints/
-build/
-dist/
+/dist/
+
+# Builds
+/build*/
+*.exe
+*.obj
+*.pdb
+*.ilk
+.vs/
+CMakeUserPresets.json
 
 # Editors and Windows
 .vscode/
@@ -61,29 +58,3 @@ Thumbs.db
 desktop.ini
 ~$*
 *.tmp
-
-# The optimizer builds are standalone projects with their own git repositories
-/optimizer_Python/
-/optimizer_C++/
-
-# Optimizer-specific local artifacts
-/out/
-/outputs/
-/results/
-/bench/results*
-!tests/golden/**/*.csv
-!tests/golden/*.csv
-*.hdf5
-*.npy
-*.npz
-*credential*
-*secret*
-*.local.*
-/build*/
-*.exe
-*.obj
-*.pdb
-*.ilk
-.vs/
-CMakeUserPresets.json
-node_modules/

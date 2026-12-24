@@ -34,7 +34,7 @@ The auxiliary variable $y=X^\mathsf{T}(w-w_b)$ retains a diagonal QP Hessian.
 
 [Editable Excalidraw diagram](figures/optimization-flow.excalidraw)
 
-Write $\Delta=\text{rebalance trading days}/252$, $\gamma$ for risk aversion, and $\gamma_{\rm tax}$ for the tax aversion coefficient.
+Write $\Delta$ for the years of forecast return, risk and borrow cost weighed against one-time trading cost and tax: $\text{rebalance trading days}/252$ (one month in twelve in the monthly engine), or `risk.horizon_years` when it is set. Write $\gamma$ for risk aversion, and $\gamma_{\rm tax}$ for the tax aversion coefficient.
 
 For every asset, let $g_i\geq0$ denote gross trading, $w_i$ signed target weight. For an already held asset, define its side $\sigma_i\in\{-1,+1\}$, add quantity $a_i\geq0$, and sale or cover of lot $j$, $0\le s_{ij}\le v_{ij}$, where $v_{ij}$ is the lot's current market value divided by $V_t$. For a flat asset, $p_i,m_i\geq0$ open a long or short position. The implementation uses zero bounds on inapplicable variables.
 
@@ -66,13 +66,13 @@ The fixed $\epsilon=10^{-6}$ penalty resolves long/short indeterminacy. The solv
 |---|---|
 | Long and short books | $\sum l_i\le L,\ \sum c_i\le S$ (see Book sizes) |
 | Net exposure | $n_{\min}\le \sum w_i\le n_{\max}$ |
-| Beta | $\lvertX_{\mathrm{market}}^\mathsf{T}(w-w_b)\rvert\le \beta_{\mathrm{tol}}$ |
+| Beta | $\lvert X_{\mathrm{market}}^\mathsf{T}(w-w_b)\rvert\le \beta_{\mathrm{tol}}$ |
 | Sector active weights | $\lvert\sum_{i\in s}(w_i-w_{b,i})\rvert\le b_{\mathrm{sector}}$ |
 | Position bounds | $U_i^L=\max(u_L,1.5w_{b,i},w_{0,i})$, $U_i^S=\max(u_S,-w_{0,i})$ |
 | One-way turnover | $\frac12\sum_i g_i\le \tau$, except initial cash deployment |
 | ADV participation | $g_i\le \eta ADV_i/V_t$ |
 
-**Beta band and industry limit.** `exposure.beta_tol` (default 0.05) keeps the portfolio's beta within 0.05 of the benchmark's own beta on the date, so 0.95 to 1.05 when the benchmark beta is 1.00. `exposure.sector_active_max` (default 0.05) keeps each industry within 5% of portfolio value of its benchmark weight, up or down. Both are hard limits in every solve. `summary.json` reports `limits_check` (the allowed values, the largest gaps seen and the number of rebalances outside each limit, more than $10^{-5}$ past it) and `limits_check.csv` gives the values at each rebalance.
+**Beta band and industry limit.** `exposure.beta_tol` (default 0.05) keeps the portfolio's beta within 0.05 of the benchmark's own beta on the date, so 0.95 to 1.05 when the benchmark beta is 1.00. `exposure.sector_active_max` (default 0.05) keeps each industry within 5% of portfolio value of its benchmark weight, up or down. Both are hard limits in every solve. In the monthly engine of both projects, and in the daily engine of the C++ project, `summary.json` reports `limits_check` (the allowed values, the largest gaps seen and the number of rebalances outside each limit, more than $10^{-5}$ past it) and `limits_check.csv` gives the values at each rebalance.
 
 ### Book sizes
 
@@ -83,7 +83,7 @@ The fixed $\epsilon=10^{-6}$ penalty resolves long/short indeterminacy. The solv
 
 Held positions keep their side during an individual rebalance, with closure followed by possible reopening on a later date. Under the required rule a flat asset may also open on one side only, so the two books cannot be filled with offsetting positions in the same asset. New shorts go to the lowest forecasts: the short book's share of gross exposure, $S/(L+S)$ of the names, widened or narrowed when per-asset limits make room scarce. When the holdings leave no room for a book, as in an appreciated long-only start, the lowest-forecast holdings carry a penalty of 5 per unit of weight so that they are sold, and they can be opened on the other side at a later rebalance. This side rule is a heuristic, not an exact mixed-integer solution.
 
-When the other limits can only be met by trading more than the turnover limit, a rebalance that would otherwise fail is solved again without the turnover limit for that rebalance only, and the warning says so (`counts.turnover_limit_lifted` in the monthly engine).
+When the other limits can only be met by trading more than the turnover limit, a rebalance that would otherwise fail is solved again without the turnover limit for that rebalance only, and the warning says so (the monthly engine counts them in `counts.turnover_limit_lifted`).
 
 A financing spread adds $\Delta\,f_{\mathrm{fin}}\,z$ to the objective using $z\ge0$ and $z\ge\sum_i w_i-1$.
 
@@ -106,7 +106,7 @@ is restored when reporting the objective. The native C++ implementation builds c
 ### Trading and financing costs
 
 $$
-\kappa_i=\frac{\text{spread multiplier}\times H_i+\text{commission bps}}{10^4},
+\kappa_i=\frac{\max(\text{spread multiplier}\times H_i+\text{commission bps},\ \text{lowest cost bps})}{10^4},
 \qquad q_i=b\,\sigma_{d,i}\frac{V_t}{ADV_i}.
 $$
 
@@ -116,7 +116,7 @@ $$
 \kappa_i|u_i V_t|+\tfrac12 q_i(u_iV_t)^2/V_t
 $$
 
-from cash. Borrow fees accrue on yesterday's short values, and cash interest accrues daily at annual rate divided by 252. Negative cash also pays the financing spread.
+from cash. The lowest cost is `costs.min_cost_bps`, zero by default. Borrow fees accrue on yesterday's short values, and cash interest accrues daily at annual rate divided by 252. Negative cash also pays the financing spread.
 
 ## 3. Capital tax
 
@@ -133,16 +133,16 @@ The least-tax-first-out (LTFO) policy disposes of lots with the lowest dollar ta
 
 ### Example — lot selection
 
-At a sale price of $100, an investor owns three lots of 100 shares each.
+At a sale price of \$100, an investor owns three lots of 100 shares each.
 
 | Lot | Basis | Holding period | Tax per dollar closed |
 |---|---:|---:|---:|
-| L1 | $130 | 400 days | -0.0714 |
-| L2 | $90 | 500 days | +0.0238 |
-| L3 | $120 | 100 days | -0.0816 |
+| L1 | \$130 | 400 days | -0.0714 |
+| L2 | \$90 | 500 days | +0.0238 |
+| L3 | \$120 | 100 days | -0.0816 |
 
 Closing 150 shares LTFO disposes of L3 first and 50 shares of L1. At short- and long-term rates of 40.8% and 23.8%, the capital tax flow is
-$-2{,}000(0.408)-1{,}500(0.238)=-1{,}173$ dollars, a credit to the separate tax account. The HIFO and FIFO flows are -$1,122 and -$119, respectively. These are the independently calculated R2 test cases.
+$-2{,}000(0.408)-1{,}500(0.238)=-1{,}173$ dollars, a credit to the separate tax account. The HIFO and FIFO flows are $-1{,}122$ and $-119$ dollars. The tests check all three against these hand-calculated amounts.
 
 ### Wash sales
 
@@ -166,9 +166,20 @@ Execute only net trades $u_i=w_i-w_{0,i}$. A target position worth less than \$1
 
 ## 4. Calibration and tracking error
 
-Scale mode uses the selected multiplier directly. Target-TE mode solves a cost-free flat first-date QP and bisects the multiplier until ex-ante tracking error is within $10^{-4}$ of the annual target. Unreachable targets return the nearest tested endpoint with a warning.
+`tilt.mode = scale` uses the selected multiplier directly. In the daily engine `te_target` solves a cost-free flat first-date QP and bisects the multiplier until ex-ante tracking error is within $10^{-4}$ of the annual target. Unreachable targets return the nearest tested endpoint with a warning.
 
-An optional tracking-error cap retries the rebalance with risk aversion multiplied by 1.5 up to six times. The engine logs the risk coefficient used and explicitly warns if the cap remains exceeded.
+The monthly engine resets the multiplier every 12 months with its own search ([monthly engine](monthly_engine.md)).
+
+Two settings act on the risk of the portfolio that is really held:
+
+- `risk.te_max` is a soft cap. It retries the rebalance with risk aversion multiplied by 1.5, up to six times. The engine logs the risk coefficient used and warns if the cap is still exceeded.
+- `risk.te_limit`, or `tilt.limit_te_at_target`, is a hard limit inside the solve,
+
+$$
+y^\mathsf{T}\Sigma y+\sum_iD_i(w_i-w_{b,i})^2\le\overline{TE}^2+o,\qquad o\ge0,
+$$
+
+where the excess $o$ has a large cost, so the limit gives way, by as little as possible, only when no portfolio inside it meets the other limits. This is a quadratic constraint. It needs the Clarabel solver of the Python project; OSQP refuses the setting.
 
 ## 5. Daily accounting and outcomes
 
@@ -195,7 +206,7 @@ The net capital loss ratio is recognized cumulative capital losses less realized
 
 ## 6. Closed-form verification
 
-The R1 test uses three equal-weight assets, no costs, a fully flat start and only a binding net-exposure equality. Let $A=X\Sigma X^\mathsf{T}+\operatorname{diag}(D)$. The first-order condition is
+The first reference test uses three equal-weight assets, no costs, a fully flat start and only a binding net-exposure equality. Let $A=X\Sigma X^\mathsf{T}+\operatorname{diag}(D)$. The first-order condition is
 
 $$
 w=w_b+\frac1\gamma A^{-1}(\alpha-\lambda\mathbf1),
@@ -207,7 +218,11 @@ With the example parameter values in the reference tests, the analytically calcu
 
 ## 7. Research scope
 
-This version assumes a fixed security universe, fractional shares, a complete common trading calendar, fixed share counts for benchmark weights, static diagonal factor covariance and specific risk, and immediate use of loss credits. It models federal-style capital and dividend taxes using the configured flat rates or a local year schedule. Dynamic membership, corporate actions including splits and mergers, delisting cash flows, detailed state-level taxes, loss carryforwards, multi-period forecasting and live execution require additional research and ledger design.
+Both engines assume fractional shares and federal-style capital and dividend taxes, at the configured flat rates or a local year schedule. Losses are used at once, except by the `limited_gains` investor, who carries unused losses forward.
+
+The daily engine also assumes a fixed list of stocks, a complete common trading calendar, fixed share counts for benchmark weights, and a static diagonal factor covariance and specific risk. The [monthly engine](monthly_engine.md) handles changing index members, mergers, spin-offs, delistings and a dated risk model.
+
+State-level tax detail, multi-period forecasting and live execution are not modeled.
 
 The wash-sale treatment is an explicit research approximation at the security and account level. Actual tax treatment depends on applicable rules, account structure and transaction details.
 

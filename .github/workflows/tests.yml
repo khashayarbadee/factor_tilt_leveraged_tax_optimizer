@@ -1,0 +1,30 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Tests of the engines
+        run: ctest --test-dir build -C Release --parallel 4 --output-on-failure
+      - name: No private content
+        run: python tools/check_hygiene.py
+      - name: Tests of the tools
+        run: python -m unittest discover -s tools
+      - name: Dashboard
+        shell: bash
+        run: python tools/ui_smoke.py "$(find build -name 'talsopt_ui*' -type f | grep -E 'talsopt_ui(\.exe)?$')"

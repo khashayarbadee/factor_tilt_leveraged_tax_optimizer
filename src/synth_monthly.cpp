@@ -1,5 +1,5 @@
 // Made-up monthly data with index changes, mergers, spin-offs and special payments.
-// Same recipe as the Python sister project; the random numbers differ (see PROGRESS.md).
+// Same recipe as the Python sister project; the random numbers differ (see docs/cross_check.md).
 #include "talsopt/dates.hpp"
 #include "talsopt/monthly.hpp"
 #include "talsopt/rng.hpp"

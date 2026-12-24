@@ -11,7 +11,7 @@ static void close_to(double x, double y, double tolerance) {
 static void relative(double x, double y) {
     CHECK(std::abs(x - y) <= std::abs(y) * 1e-9);
 }
-TEST_CASE("G1 G2 G3 deterministic synthetic generator") {
+TEST_CASE("Random numbers, dates and made-up data") {
     Xoshiro256ss r(42);
     for (double x : {.08386297105988216, .3789802506626686, .6800434110281394})
         close_to(r.uniform(), x, std::abs(x) * 1e-12);
@@ -76,7 +76,7 @@ static QpInputs inputs(Vec X, Vec D, Vec wb, Vec alpha, Vec w0 = {}, Ints lot_as
     }
     return q;
 }
-TEST_CASE("R1 closed form") {
+TEST_CASE("Optimal weights in closed form") {
     auto q = inputs({1, 1, 0, 1, 0, 1, 1, 0, 1}, {.02, .03, .04}, Vec(3, 1. / 3), {.02, 0, -.02});
     auto r = solve_qp(q, Ints(3, 0), 1e-8, 200000);
     REQUIRE(r.ok());
@@ -87,7 +87,7 @@ TEST_CASE("R1 closed form") {
     close_to(*r.objective, -5.2845531e-05, 1e-9);
     CHECK(r.max_violation < 1e-6);
 }
-TEST_CASE("R5 tax aware swap and R6 short cover") {
+TEST_CASE("Tax-aware swap and short cover in the optimizer") {
     auto q = inputs({1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1}, Vec(4, .01), Vec(4, .25), Vec(4, 0),
                     {.30, .20, .25, .25}, {0, 1, 2, 3}, {.3, .2, .25, .25},
                     {-.102, .0476, .0238, .0238}, 1);
@@ -137,7 +137,7 @@ static Dataset test_days(Ints days, Vec prices) {
     d.dividend = Vec(d.close.size(), 0);
     return d;
 }
-TEST_CASE("R2 lot policy") {
+TEST_CASE("Tax of a partial sale by lot policy") {
     auto d = test_days({1000}, {100});
     for (auto [policy, investor, expected] :
          std::vector<std::tuple<std::string, std::string, double>>{{"ltfo", "full", -1173},
@@ -158,7 +158,7 @@ TEST_CASE("R2 lot policy") {
         close_to(l.book.position_shares(0), 150, 1e-9);
     }
 }
-TEST_CASE("R3 and R4 term, shorts and dividends") {
+TEST_CASE("Holding term, short cover and dividend tax") {
     int day = days_from_iso("2024-03-01");
     Lot lot{0, 100, false, 100, day, day, 0};
     CHECK_FALSE(is_long_term(lot, days_from_iso("2025-03-01")));
@@ -188,7 +188,7 @@ TEST_CASE("R3 and R4 term, shorts and dividends") {
         close_to(a.tax_account, tax, 1e-9);
     }
 }
-TEST_CASE("W1 forward wash sale") {
+TEST_CASE("Wash sale when bought back after the loss") {
     auto d = test_days({0, 40, 50, 60}, {100, 80, 85, 90});
     auto cfg = default_config();
     Ledger l(d, cfg);
@@ -206,7 +206,7 @@ TEST_CASE("W1 forward wash sale") {
     close_to(l.counters.st_loss, 1500, 1e-9);
     close_to(l.tax_account, 612, 1e-9);
 }
-TEST_CASE("W2 back-looking and W3 partial wash") {
+TEST_CASE("Wash sale from a purchase before the loss, and a partial one") {
     auto cfg = default_config();
     cfg["tax"]["lot_policy"] = "fifo";
     cfg["tax"]["aversion"] = 0;
@@ -235,7 +235,7 @@ TEST_CASE("W2 back-looking and W3 partial wash") {
     p.open_position(0, 60, 3);
     close_to(p.counters.st_loss, 1200, 1e-9);
 }
-TEST_CASE("W4 short side and wash window edge") {
+TEST_CASE("Short side after the loss, and the edge of the wash window") {
     auto cfg = default_config();
     auto d = test_days({0, 40, 50}, {100, 120, 115});
     Ledger l(d, cfg);
@@ -255,7 +255,51 @@ TEST_CASE("W4 short side and wash window edge") {
         close_to(p.counters.st_loss, day == 70 ? 0 : 2000, 1e-9);
     }
 }
-
+TEST_CASE("Wash sale from a short opened before the loss") {
+    // Short 100 at $100, then 100 more at $110. Buying back the first 100 at $120 loses $2,000, but
+    // the short of five days earlier replaces it: no loss is allowed, and $20 a share comes off that
+    // short's proceeds.
+    auto cfg = default_config();
+    cfg["tax"]["lot_policy"] = "fifo";
+    cfg["tax"]["aversion"] = 0;
+    auto d = test_days({0, 40, 45, 60}, {100, 110, 120, 100});
+    Ledger l(d, cfg);
+    l.open_position(0, -100, 0);
+    l.open_position(0, -100, 1);
+    l.close_position(0, 100, 2);
+    CHECK(l.book.lots(0).front().basis == 90);
+    CHECK(l.book.lots(0).front().acquire_day == -5);
+    close_to(l.counters.st_loss, 0, 1e-9);
+    close_to(l.tax_account, 0, 1e-9);
+    close_to(l.counters.wash, 2000, 1e-9);
+    // Covering the rest at $100 books the whole economic loss: 2,000 lost on the first short, 1,000
+    // made on the second.
+    l.close_position(0, 100, 3);
+    close_to(l.counters.st_loss, 1000, 1e-9);
+    close_to(l.tax_account, 408, 1e-9);
+}
+TEST_CASE("Part of a lot sold at a loss within 30 days of its own purchase") {
+    // 100 shares bought at $100; 40 of them sold at $80 after 20 days. The 60 shares left were bought
+    // in the same trade and do not replace the 40, so the $800 loss counts in full.
+    auto cfg = default_config();
+    auto d = test_days({0, 20, 30}, {100, 80, 85});
+    Ledger l(d, cfg);
+    l.open_position(0, 100, 0);
+    l.close_position(0, 40, 1);
+    REQUIRE(l.book.lots(0).size() == 1);
+    CHECK(l.book.lots(0).front().shares == 60);
+    CHECK(l.book.lots(0).front().basis == 100);
+    close_to(l.counters.st_loss, 800, 1e-9);
+    close_to(l.tax_account, 326.4, 1e-9);
+    close_to(l.counters.wash, 0, 1e-9);
+    // Ten shares bought ten days later do replace ten of the 40: $200 of the loss moves into their
+    // cost.
+    l.open_position(0, 10, 2);
+    close_to(l.counters.st_loss, 600, 1e-9);
+    close_to(l.tax_account, 244.8, 1e-9);
+    close_to(l.counters.wash, 200, 1e-9);
+    CHECK(l.book.lots(0).back().basis == 105);
+}
 TEST_CASE("Disposal batch excludes shares sold in the same trade from wash replacements") {
     auto ds = test_days({0, 40, 45}, {100, 90, 80});
     auto cfg = default_config();

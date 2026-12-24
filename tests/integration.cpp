@@ -2,7 +2,28 @@
 #include "talsopt/dates.hpp"
 #include <cmath>
 #include <doctest/doctest.h>
+#include <fstream>
+#include <regex>
+#include <set>
 using namespace talsopt;
+TEST_CASE("Every setting is in the guide, and only settings that exist") {
+    std::set<std::string> settings, named;
+    std::ifstream spec("config/spec.json"), guide("docs/settings.md");
+    REQUIRE(spec);
+    REQUIRE(guide);
+    const Json rules = Json::parse(spec);
+    for (auto& [key, rule] : rules.items())
+        settings.insert(key);
+    std::regex setting("`([a-z_]+\\.[a-z_]+)`");
+    for (std::string line; std::getline(guide, line);) {
+        if (line.rfind("| `", 0) != 0)
+            continue;
+        std::string cell = line.substr(1, line.find('|', 1) - 1);
+        for (std::sregex_iterator m(cell.begin(), cell.end(), setting), end; m != end; ++m)
+            named.insert((*m)[1]);
+    }
+    CHECK(named == settings);
+}
 TEST_CASE("Configuration validation") {
     CHECK(resolve_config(Json::object(), {"tax.st_rate=0.35"})["tax"]["st_rate"] == .35);
     CHECK_THROWS(resolve_config({{"tax", {{"foo", 0}}}}));
@@ -29,7 +50,7 @@ TEST_CASE("Backtest invariants and deterministic repeats") {
                        a.equity[t].after_tax_value) < 1e-7);
     }
 }
-TEST_CASE("I1 benchmark replication and liquidation") {
+TEST_CASE("Benchmark replication and liquidation") {
     auto ds = generate("small");
     auto cfg = default_config();
     cfg["run"]["end_date"] = iso_from_days(ds.dates[251]);
