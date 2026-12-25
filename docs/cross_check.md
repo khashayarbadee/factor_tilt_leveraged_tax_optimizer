@@ -7,7 +7,7 @@ The two projects were written separately from one specification. They read the s
 - **Same rules.** The two engines were read side by side, and this one was then made to follow Python's path month by month. From the same portfolio it gives the same answer, for every setting, to about 0.0001 of portfolio value or better ([below](#month-by-month-from-the-same-portfolio)).
 - **Tax-blind runs** stay together from start to end on the monthly engine. On the daily example they drift a little.
 - **Tax-aware runs** separate after a few rebalances. For a stock that the first optimization step leaves alone, rounding noise in the solver decides on which side of the market the second step may trade it. Both choices are equally good, but the holdings and tax lots differ from then on. The same happens between two solvers, or two tolerances of one solver, inside one language, and between Windows and Linux.
-- **On average they agree.** Over several hundred ten-year runs on real data the gaps between the two projects have no lean to either side.
+- **On average they agree.** Over 402 ten-year runs on real data the average gap between the two projects, at each level of leverage, is below 0.1 percentage points a year in the pre-tax return and at most 0.03 in the tax benefit.
 
 **What follows for research.** Two correct runs of the same case can differ by a percentage point a year or more on a short sample of few stocks. Take all numbers of one study from one engine and one solver, and compare averages over many start dates, not single runs.
 
@@ -118,7 +118,7 @@ The same comparison on 402 ten-year runs of the Python project (22 start dates, 
 | 200/100 | 13 | 0.07 | 70 | +0.04 (0.08) | -0.03 (0.01) | 0.39 |
 | 250/150 | 13 | 0.06 | 69 | +0.07 (0.13) | +0.00 (0.02) | 0.59 |
 
-No average gap is large against its standard error. A single tax-aware run at 200/100 or 250/150 is typically half a point a year away from its twin.
+No average gap in the pre-tax active return is clear. Two of the five in the tax benefit are about two standard errors from zero, with opposite signs: +0.01 at 100/0 and -0.03 at 200/100. The second is less than half a percent of the tax benefit itself. A single tax-aware run at 200/100 or 250/150 is typically half a point a year away from its twin.
 
 ## Repeat a comparison
 

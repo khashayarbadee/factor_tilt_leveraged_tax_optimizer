@@ -6,19 +6,19 @@ Each case is a daily-engine run of 504 trading days with 24 rebalances: made-up 
 
 | Stocks | Run | Python, Clarabel (default) | Python, OSQP | C++, OSQP |
 |---:|---|---:|---:|---:|
-| 50 | tax-blind | 0.9 | 2.2 | 1.9 |
-| 50 | tax-aware | 1.7 | 13.8 | 13.9 |
-| 200 | tax-blind | 1.7 | 1.3 | 0.8 |
-| 200 | tax-aware | 3.6 | 11.4 | 10.7 |
-| 500 | tax-blind | 3.2 | 3.1 | 2.3 |
-| 500 | tax-aware | 8.4 | 11.5 | 12.0 |
+| 50 | tax-blind | 0.9 | 2.2 | 0.5 |
+| 50 | tax-aware | 1.7 | 13.9 | 3.6 |
+| 200 | tax-blind | 1.7 | 1.3 | 0.7 |
+| 200 | tax-aware | 3.6 | 11.3 | 5.9 |
+| 500 | tax-blind | 3.1 | 3.2 | 2.1 |
+| 500 | tax-aware | 7.9 | 11.6 | 11.1 |
 
 - Clarabel is the faster choice for tax-aware runs. OSQP needs many iterations on a few hard rebalances, which can take seconds each.
-- With OSQP nearly all the time is spent in the solver, so C++ and Python are close.
-- All rebalances were solved. In the 50-stock tax-aware case C++ used the first-step solution once.
-- With OSQP the yearly returns of Python and C++ agree to 0.1 percentage points in four of the six cases. The 50- and 500-stock tax-aware runs separate, for the reason given in [cross_check.md](cross_check.md).
+- C++ is faster than Python with OSQP mostly because it stops hard problems early and solves them again at a slower pace ([details](solver_agreement_osqp_vs_clarabel.md#months-osqp-does-not-settle-at-its-usual-pace)). Nearly all the time is spent in the solver, so where that does not matter the two are close.
+- All rebalances were solved, and none fell back to the first step.
+- With OSQP the yearly returns of Python and C++ are within 0.15 percentage points in five of the six cases. The 50-stock tax-aware runs separate by about 1 point, for the reason given in [cross_check.md](cross_check.md).
 
-A ten-year run of the monthly engine on 120 made-up stocks (the README example) takes about 20 seconds in Python with Clarabel and a little over a minute in C++.
+A ten-year run of the monthly engine on 120 made-up stocks (the README example) takes about 20 seconds in Python with Clarabel and about 45 seconds in C++.
 
 ## Repeat the test
 
