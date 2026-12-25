@@ -2,7 +2,7 @@
 
 Every setting, its default and what it does. A run uses the defaults, then the JSON file given with `--config`, then each `--set section.key=value`. Unknown keys and values outside the allowed range are refused. Rates, weights and returns are decimals (0.05 is 5%). The same list drives both the Python and the C++ project.
 
-"Monthly" marks settings that only the [monthly engine](monthly_engine.md) accepts. "Clarabel" marks settings that need the Clarabel solver, which only the Python project has; with OSQP both projects refuse them.
+"Monthly" marks settings that only the [monthly engine](monthly_engine.md) accepts. "Not Python OSQP" marks settings that the Python project refuses with `--backend osqp`; its default solver and this project accept them.
 
 ## Run
 
@@ -23,10 +23,10 @@ Every setting, its default and what it does. A run uses the defaults, then the J
 |---|---|---|
 | `signal.factor_weights` | 0.25 each for `value`, `momentum`, `quality`, `lowvol` | Weights of the `score_*` columns. They are scaled to add to one; a factor left out gets zero |
 | `signal.winsor` | 3 | Scores are cut off at this many standard deviations |
-| `tilt.mode` | `scale` | `scale` uses `tilt.strength`; `te_target` searches the strength that gives `tilt.te_target`; `exposure` holds the signal exposure at `tilt.exposure` (monthly, Clarabel) |
+| `tilt.mode` | `scale` | `scale` uses `tilt.strength`; `te_target` searches the strength that gives `tilt.te_target`; `exposure` holds the signal exposure at `tilt.exposure` (monthly, not Python OSQP) |
 | `tilt.strength` | 1 | Multiplier on the return forecast. 0 is no tilt |
 | `tilt.te_target` | 0.04 | Target yearly tracking error of the ideal portfolio (no taxes or costs, built from cash) |
-| `tilt.limit_te_at_target` | false | Also hold the real portfolio's predicted tracking error at or below the target (Clarabel) |
+| `tilt.limit_te_at_target` | false | Also hold the real portfolio's predicted tracking error at or below the target (not Python OSQP) |
 | `tilt.ic` | 0.05 | Assumed skill of the signal (information coefficient) in the return forecast |
 | `tilt.exposure` | 0 | With `tilt.mode = exposure`: the active exposure to hold, in standard deviations of the signal |
 | `tilt.exposure_bound` | `equal` | `equal` holds that exposure; `at_least` treats it as a floor |
@@ -37,7 +37,7 @@ Every setting, its default and what it does. A run uses the defaults, then the J
 |---|---|---|
 | `risk.aversion` | 10 | Weight on tracking-error variance in the objective |
 | `risk.te_max` | blank | A soft cap: above it, the rebalance is solved again with risk aversion raised 1.5 times, up to six times |
-| `risk.te_limit` | blank | A hard limit on predicted tracking error inside the solve (Clarabel) |
+| `risk.te_limit` | blank | A hard limit on predicted tracking error inside the solve (not Python OSQP) |
 | `risk.horizon_years` | blank | Years of forecast return, risk and borrow cost weighed against one-time trading cost and tax. Blank is one rebalance period |
 
 ## Books and limits

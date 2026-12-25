@@ -49,24 +49,23 @@ C++ and Python on OSQP at the same tolerance give the same weights (to $10^{-11}
 
 A scratch test (not in either engine) treated a gap under $10^{-6}$ as "neither", which then always means the buy side. OSQP then stayed within $6\times10^{-6}$ of Clarabel for eight rebalances instead of two, and separated at the ninth, where OSQP's second step failed its check and fell back to the first step's answer. With that rule Clarabel's own CAGR on this run moved from 14.30% to 15.90%: the tie rule changes results as much as the choice of solver. It was not adopted. A later test on real monthly data, over several hundred runs of the Python project, found that single runs move but averages over many start dates hardly do, so both projects keep the simple rule.
 
-## The two months OSQP cannot solve
+## Months OSQP does not settle at its usual pace
 
-On the real data with the 130/30 four-factor settings, OSQP (in both languages) fails the rebalances of 2006-02-01 and 2006-03-01, and the engine holds the portfolio for those months; Clarabel solves them. These months are not impossible. OSQP stops at its limit of 200,000 iterations with the dual residual stuck near $3\times10^{-4}$ (it needs $10^{-8}$); a million iterations do not help. The cause is how often OSQP adjusts its step size (rho): both projects adjust it every 25 iterations, a fixed count so that a run gives the same numbers on any machine.
+OSQP adjusts its step size (rho) as it goes. Both projects let it do so every 25 iterations, a fixed count so that a run gives the same numbers on any machine. At that pace about one optimization in 400 never settles: the step size keeps moving, and OSQP stops at its limit of 200,000 iterations with the dual residual stuck near $3\times10^{-4}$ (it needs $10^{-8}$). A million iterations do not help. Clarabel solves these problems without trouble.
 
-| First step of the month, OSQP at `solver.eps` 1e-8 | 2006-02-01 | 2006-03-01 |
-|---|---|---|
-| Both projects' settings (step size adjusted every 25 iterations) | not solved | not solved |
-| Looser tolerance 1e-6 | solved, weights $7\times10^{-4}$ from Clarabel | not tried |
-| Starting step size 0.001 or 10 instead of 0.1 | solved, $3.5\times10^{-6}$ | not solved |
-| Adjusted every 10 or 50 iterations | not solved | not solved (10), solved in 147,625 iterations (50) |
-| Adjusted every 100 iterations | solved in 10,750 iterations, $6.0\times10^{-6}$ | solved in 20,875, $2.6\times10^{-6}$ |
-| Adjusted every 200 iterations | solved in 13,450, $6.3\times10^{-6}$ | solved in 13,300, $2.3\times10^{-7}$ |
-| OSQP's own default (adjusted on a timer) | same as every 100 | same as every 100 |
+This mattered. When a solve failed, the engine kept the holdings for a month, used the first step's trades, or lifted the turnover limit although a portfolio within it existed. On 31 years of real data (130/30, four-factor signal) that happened 24 times in 372 months in an earlier version of this project, and 24 times with Python's OSQP option.
 
-So a fixed interval of 100 or 200 solves both months, within $6\times10^{-6}$ of Clarabel, and still gives the same numbers on any machine (OSQP's own timer-based default does too here, but its numbers can change with the machine's speed). It was not adopted: it would change results on other months as well, and the two projects should keep the same settings.
+A slower pace solves them. These are the 15 problems out of 6,577 that this engine could not solve on a set of ten-year real-data runs, solved again from a fresh start with Python's build of OSQP and a limit of 50,000 iterations:
+
+| Step size adjusted every | Solved of 15 |
+|---|---:|
+| 25 iterations | 9 |
+| 500 iterations | 15 (14 of them within 25,000 iterations) |
+
+At 100 or 200 iterations three or four stay unsolved. Where both paces solve a problem the weights agree to $4\times10^{-7}$. So since 2026-12-24 this project stops a solve after 25,000 iterations at the usual pace, starts it again with a step size adjusted every 500 iterations, and then, if needed, every 1,000 (`src/osqp_solver.cpp`). Every other solve is untouched. The 31-year run now has no unsolved month, no fallback and no lifted turnover limit, as with Clarabel. Python's OSQP option still has only the first pace.
 
 ## What this means
 
 - The results of one study should come from one engine and one solver, with the others used as checks; differences between runs of the size shown above are differences between equally valid solver paths.
-- C++ matches Python's OSQP option: the same problem, the same rules and the same first rebalances to 10 digits. It cannot match Clarabel's path digit for digit, and neither can Python's own OSQP option.
-- The tracking-error limit and the pinned signal exposure are modeled for Clarabel only in Python (the limit is a quadratic constraint), so this engine refuses them, as Python's OSQP option does.
+- For the same month and the same starting portfolio, this project gives the answer of the Python project's default solver, Clarabel, for every setting ([the check](cross_check.md#month-by-month-from-the-same-portfolio)). That includes the hard tracking-error limit, which Clarabel takes as a quadratic constraint and this project solves with a price on risk ([how](model.md#4-calibration-and-tracking-error)), and the pinned signal exposure.
+- Left to themselves over many tax-aware months, no two solvers stay on the same path digit for digit, not even Python's own two.

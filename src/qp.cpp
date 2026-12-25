@@ -44,9 +44,9 @@ class SparseBuilder {
 };
 VarMap make_varmap(const QpInputs& q) {
     int n = q.n, k = q.k, L = static_cast<int>(q.lot_v.size());
-    int u = 5 * n + k + L + (q.fin_spread > 0 ? 1 : 0);
-    return {0, n, 2 * n, 2 * n + k, 3 * n + k, 4 * n + k, 5 * n + k, 5 * n + k + L, u,
-            u + (q.required() ? 2 : 0)};
+    int u = 5 * n + k + L + (q.fin_spread > 0 ? 1 : 0), e = u + (q.required() ? 2 : 0);
+    return {0, n, 2 * n, 2 * n + k, 3 * n + k, 4 * n + k, 5 * n + k, 5 * n + k + L, u, e,
+            e + (q.exposure_target ? 2 : 0)};
 }
 using Terms = std::vector<std::pair<int, double>>;
 struct MatrixBuilder {
@@ -129,6 +129,20 @@ static void inequalities(const QpInputs& q, const VarMap& v, MatrixBuilder& b) {
         b.row(q.long_min, inf, longs);
         b.row(q.short_min, inf, shorts);
     }
+    if (q.exposure_target) {
+        // Held at the target unless the other limits (for example the turnover limit) prevent it;
+        // then missed by as little as possible.
+        Terms held;
+        double level = *q.exposure_target;
+        for (int i = 0; i < q.n; ++i) {
+            held.emplace_back(v.w + i, q.exposure_signal[i]);
+            level += q.exposure_signal[i] * q.wb[i];
+        }
+        held.emplace_back(v.e, 1);
+        if (!q.exposure_at_least)
+            held.emplace_back(v.e + 1, -1);
+        b.row(level, q.exposure_at_least ? inf : level, held);
+    }
 }
 static void bounds(const QpInputs& q, const VarMap& v, const Ints& signs, MatrixBuilder& b) {
     Vec lo(v.total, 0), hi(v.total, inf);
@@ -145,6 +159,8 @@ static void bounds(const QpInputs& q, const VarMap& v, const Ints& signs, Matrix
         lo[v.y + r] = -inf;
     for (int j = 0; j < static_cast<int>(q.lot_v.size()); ++j)
         hi[v.s + j] = signs[q.lot_asset[j]] == -1 ? 0 : q.lot_v[j];
+    if (q.exposure_target && q.exposure_at_least)
+        hi[v.e + 1] = 0;
     for (int i = 0; i < v.total; ++i)
         b.row(lo[i], hi[i], {{i, 1}});
 }
@@ -176,6 +192,8 @@ QpData build_qp_data(const QpInputs& q, const Ints& signs) {
                 d.linear[v.w + i] += kExitPenalty * q.sig[i];
     if (q.required())
         d.linear[v.u] = d.linear[v.u + 1] = kBookPenalty;
+    if (q.exposure_target)
+        d.linear[v.e] = d.linear[v.e + 1] = kExposurePenalty;
     if (q.fin_spread > 0)
         d.linear[v.z] = q.delta * q.fin_spread;
     equalities(q, v, A);
@@ -187,24 +205,101 @@ QpData build_qp_data(const QpInputs& q, const Ints& signs) {
     d.upper = std::move(A.upper);
     return d;
 }
+static int row_count(const QpInputs& q) {
+    std::set<int> sectors(q.sector.begin(), q.sector.end());
+    return q.k + 2 * q.n + 4 + static_cast<int>(sectors.size()) + (q.turnover_max ? 1 : 0) +
+           (q.fin_spread > 0 ? 1 : 0) + (q.required() ? 2 : 0) + (q.exposure_target ? 1 : 0) +
+           make_varmap(q).total;
+}
+// The problem with a hard limit L on tracking error, solved with OSQP, which has no quadratic
+// constraints.
+//
+// The Python sister project gives its solver "variance <= L^2 + over" and pays kTeLimitPenalty per
+// unit of over. That problem has the same answer as the one without the limit in which variance
+// costs an extra price per unit, when the price is right: 0 if the limit does not bind,
+// kTeLimitPenalty if no allowed portfolio is inside the limit, and otherwise the price at which the
+// tracking error is exactly L. A price on variance is a higher risk aversion, so each try is an
+// ordinary problem. Tracking error only falls as the price rises, which makes the right price easy
+// to find.
+static SolverResult solve_within_te_limit(const QpInputs& q, const Ints& signs, double eps,
+                                          int max_iter) {
+    const double limit = *q.te_limit, tolerance = 1e-7 * limit;
+    const auto v = make_varmap(q);
+    OsqpProblem problem(build_qp_data(q, signs), eps, max_iter);
+    auto te_of = [&](const SolverResult& r) {
+        return tracking_error(q, Vec(r.x.begin() + v.w, r.x.begin() + v.w + q.n));
+    };
+    auto best = problem.solve();
+    if (best.status == "infeasible")
+        return best;
+    double te = best.ok() ? te_of(best) : inf;
+    if (te <= limit)
+        return best;
+    auto solve_at = [&](double price) {
+        auto priced = q;
+        priced.gamma += 2 * price / q.delta;
+        problem.set_objective(build_qp_data(priced, signs));
+        auto r = problem.solve();
+        if (r.ok())
+            *r.objective -= price * limit * limit;
+        return r;
+    };
+    // 1 / tracking error is close to a straight line in the price, so step to where that line meets
+    // the limit. low and high are the closest prices known to be too small and too large.
+    double low = 0, high = kTeLimitPenalty, price = 0, gap = std::abs(te - limit);
+    double slope = std::isfinite(te) ? 2 / (q.delta * q.gamma * te) : 0;
+    bool capped = false;
+    for (int step = 0; step < 40 && gap > tolerance && high - low > 1e-12 * high; ++step) {
+        double next = slope > 0 ? price + (1 / limit - 1 / te) / slope : inf;
+        if (!(next > low))
+            next = low + (high - low) / 2;
+        if (!(next < high)) {
+            if (high < kTeLimitPenalty)
+                next = low + (high - low) / 2;
+            else if (capped)
+                break;
+            else {
+                next = kTeLimitPenalty;
+                capped = true;
+            }
+        }
+        auto r = solve_at(next);
+        if (!r.ok()) {
+            if (!best.ok() && step == 0)
+                return r;
+            break;
+        }
+        double now = te_of(r);
+        if (std::isfinite(te) && now != te)
+            slope = (1 / now - 1 / te) / (next - price);
+        price = next;
+        te = now;
+        if (std::abs(te - limit) <= gap || !best.ok()) {
+            gap = std::abs(te - limit);
+            best = std::move(r);
+        }
+        if (te > limit) {
+            low = price;
+            if (price >= kTeLimitPenalty)
+                break; // no allowed portfolio is inside the limit: over it by as little as possible
+        } else
+            high = price;
+    }
+    return best;
+}
 QpResult solve_qp(const QpInputs& q, const Ints& signs, double eps, int max_iter) {
-    // A quadratic constraint, and the exposure rows, are left to the clarabel solver, as in the
-    // Python sister project's OSQP backend.
-    if (q.te_limit)
-        throw std::runtime_error("A tracking-error limit needs the clarabel solver");
-    if (q.exposure_target)
-        throw std::runtime_error("A pinned signal exposure needs the clarabel solver");
     auto start = std::chrono::steady_clock::now();
-    auto data = build_qp_data(q, signs);
     auto v = make_varmap(q);
-    auto solution = solve_osqp(data, eps, max_iter);
+    auto solution = q.te_limit ? solve_within_te_limit(q, signs, eps, max_iter)
+                               : solve_osqp(build_qp_data(q, signs), eps, max_iter);
     QpResult r;
     r.status = solution.status;
     r.objective = solution.objective;
     r.solve_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    r.n_vars = v.total;
-    r.n_rows = data.A.rows;
+    // Counted as in the Python sister project: the limit is one more variable and two more rows.
+    r.n_vars = v.total + (q.te_limit ? 1 : 0);
+    r.n_rows = row_count(q) + (q.te_limit ? 2 : 0);
     if (!r.ok())
         return r;
     const auto& x = solution.x;

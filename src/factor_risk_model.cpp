@@ -9,6 +9,7 @@
 #include "talsopt/dense_linear_algebra.hpp"
 #include "talsopt/monthly.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -33,19 +34,35 @@ static constexpr double kPriorMarketVol = .17, kPriorIndustryVol = .07, kPriorSt
 static constexpr double kPriorSpecificRatio = .9;
 static constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
-// Mean and population standard deviation of the chosen values, in two passes like numpy.
-static std::pair<double, double> mean_sd(const Vec& values, const std::vector<char>& use) {
-    double sum = 0, count = 0;
-    for (std::size_t i = 0; i < values.size(); ++i)
-        if (use[i]) {
-            sum += values[i];
-            ++count;
-        }
-    double mean = sum / count, squares = 0;
+// A sum in the order numpy adds: eight running sums in blocks of up to 128, then pairs of blocks.
+static double sum_like_numpy(const double* x, std::size_t n) {
+    if (n > 128) {
+        std::size_t half = n / 2 - n / 2 % 8;
+        return sum_like_numpy(x, half) + sum_like_numpy(x + half, n - half);
+    }
+    double total = 0;
+    std::size_t i = 0;
+    if (n >= 8) {
+        std::array<double, 8> r;
+        std::copy_n(x, 8, r.begin());
+        for (i = 8; i + 8 <= n; i += 8)
+            for (std::size_t j = 0; j < 8; ++j)
+                r[j] += x[i + j];
+        total = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+    }
+    for (; i < n; ++i)
+        total += x[i];
+    return total;
+}
+std::pair<double, double> mean_sd(const Vec& values, const std::vector<char>& use) {
+    Vec chosen;
     for (std::size_t i = 0; i < values.size(); ++i)
         if (use[i])
-            squares += (values[i] - mean) * (values[i] - mean);
-    return {mean, std::sqrt(squares / count)};
+            chosen.push_back(values[i]);
+    double mean = sum_like_numpy(chosen.data(), chosen.size()) / chosen.size();
+    for (auto& x : chosen)
+        x = (x - mean) * (x - mean);
+    return {mean, std::sqrt(sum_like_numpy(chosen.data(), chosen.size()) / chosen.size())};
 }
 static std::vector<char> members_at(const MonthlyData& data, int t) {
     return {data.member.begin() + data.at(t, 0), data.member.begin() + data.at(t, 0) + data.n()};

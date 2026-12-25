@@ -190,6 +190,32 @@ TEST_CASE("Risk model uses only finished months") {
         CHECK(risk.specific[r] > 0);
     }
 }
+TEST_CASE("Mean and standard deviation equal numpy's to the last digit") {
+    // Answers of numpy for the values below; the others must be left out.
+    struct Answer {
+        int n;
+        double mean, sd;
+    };
+    for (auto [n, mean, sd] : {Answer{5, 0x1.92e6e1cec76bep-3, 0x1.29faaf2599bedp-2},
+                               Answer{100, 0x1.a1e6cf9f0f5aep-3, 0x1.2a94090a4882fp-2},
+                               Answer{507, 0x1.95ed4704ff04bp-3, 0x1.2781e9e48ed11p-2},
+                               Answer{1500, 0x1.9847da3f39e5ep-3, 0x1.27ca49491636ep-2}}) {
+        CAPTURE(n);
+        Vec values;
+        std::vector<char> use;
+        for (int i = 0; i < n; ++i) {
+            values.push_back((i * 7919) % 1009 / 1009.0 - .3);
+            use.push_back(1);
+            if (i % 2) { // not chosen
+                values.push_back(1e6);
+                use.push_back(0);
+            }
+        }
+        auto [got_mean, got_sd] = mean_sd(values, use);
+        CHECK(got_mean == mean);
+        CHECK(got_sd == sd);
+    }
+}
 TEST_CASE("Passive monthly run reproduces the benchmark") {
     auto result = run_monthly_backtest(data(), kPassive);
     for (auto& row : result.run.equity)
@@ -286,6 +312,66 @@ TEST_CASE("Monthly tracking-error target [slow]") {
     auto floor = target_run(.01);
     CHECK(floor["calibrated_te"].get<double>() > .02);
     CHECK(warned(floor, "minimum feasible"));
+}
+TEST_CASE("Held portfolio stays within the target tracking error [slow]") {
+    auto run = [](double target) {
+        return run_monthly_backtest(data(), tilted({{"tilt",
+                                                     {{"mode", "te_target"},
+                                                      {"te_target", target},
+                                                      {"limit_te_at_target", true}}},
+                                                    {"risk", {{"horizon_years", 1}}}}))
+            .run.summary;
+    };
+    auto summary = run(.07);
+    auto& check = summary["risk_model_check"];
+    CHECK(check["te_limit"] == .07);
+    CHECK(check["months_predicted_te_above_limit"] == 0);
+    CHECK(check["predicted_te_max"].get<double>() <= .07 + 1e-6);
+    CHECK(summary["counts"]["failed_hold"] == 0);
+    CHECK(summary["counts"]["book_short"] == 0);
+    // Below the lowest risk a 130/30 book can reach, the limit gives way and the run counts it.
+    auto low = run(.01);
+    CHECK(low["risk_model_check"]["months_predicted_te_above_limit"].get<int>() > 0);
+    CHECK(low["counts"]["failed_hold"] == 0);
+    CHECK(low["counts"]["book_short"] == 0);
+}
+static const Json kLongOnly = {{"long_max", 1.0}, {"short_max", 0.0}, {"max_pos_long", .08}};
+static Json exposure_run(double level, const Json& books = Json::object(),
+                         const std::string& bound = "equal") {
+    return run_monthly_backtest(
+               data(),
+               tilted({{"tilt",
+                        {{"mode", "exposure"}, {"exposure", level}, {"exposure_bound", bound}}},
+                       {"exposure", books}}))
+        .run.summary;
+}
+TEST_CASE("Pinned signal exposure is held every month [slow]") {
+    for (const Json& books : {Json::object(), kLongOnly}) {
+        auto summary = exposure_run(.3, books);
+        CHECK(summary["counts"]["exposure_target_missed"] == 0);
+        CHECK(summary["counts"]["failed_hold"] == 0);
+        CHECK(summary["signal_exposure_min"].get<double>() >= .3 * .99 - 1e-4);
+        CHECK(std::abs(summary["signal_exposure_mean"].get<double>() - .3) <= .003);
+        CHECK(summary["calibrated_tilt"] == 0);
+    }
+}
+TEST_CASE("Pinned exposure: more risk only for more exposure, out of reach is reported [slow]") {
+    auto risk = [](double level) {
+        return exposure_run(level, kLongOnly)["risk_model_check"]["predicted_te_mean"]
+            .get<double>();
+    };
+    CHECK(risk(.15) < risk(.45));
+    auto far = exposure_run(8, kLongOnly);
+    CHECK(far["counts"]["exposure_target_missed"].get<int>() > 0);
+    CHECK(far["signal_exposure_mean"].get<double>() < 8);
+    CHECK(warned(far, "Pinned signal exposure not reached"));
+}
+TEST_CASE("Exposure floor is never crossed and never tighter than pinning [slow]") {
+    auto floor = exposure_run(.05, Json::object(), "at_least"), pinned = exposure_run(.05);
+    CHECK(floor["counts"]["exposure_target_missed"] == 0);
+    CHECK(floor["signal_exposure_min"].get<double>() >= .05 * .99 - 1e-4);
+    CHECK(floor["signal_exposure_mean"].get<double>() >=
+          pinned["signal_exposure_mean"].get<double>() - 1e-4);
 }
 TEST_CASE("Unreachable tracking-error target is reported, not raised [slow]") {
     // A long-only book capped at 8% per stock cannot run 20% active risk, however strong the
@@ -551,11 +637,14 @@ TEST_CASE("The tilt search stops at the most risk the book allows") {
           kMostRiskShare * .04 - 2e-3);
 }
 TEST_CASE("A zero tilt opens new shorts by the signal, not the data order [slow]") {
-    // With the tilt off, the side rule still follows the signal, so the book leans to it. (The
-    // Python test also compares it with the least-risk pinned book, which needs Clarabel.)
+    // With the tilt off, the side rule still follows the signal, so the book leans to it like the
+    // least-risk pinned book.
     Json zero = {{"tilt", {{"mode", "scale"}, {"strength", 0.0}}},
                  {"exposure", {{"max_pos_long", .08}, {"long_max", 1.3}, {"short_max", .3}}}};
     auto off = run_monthly_backtest(data(), zero).run.summary;
     CHECK(off["calibrated_tilt"].get<double>() == 0);
-    CHECK(off["signal_exposure_mean"].get<double>() > 0);
+    double lean = off["signal_exposure_mean"];
+    CHECK(lean > 0);
+    auto floor = exposure_run(0, zero["exposure"], "at_least");
+    CHECK(std::abs(lean - floor["signal_exposure_mean"].get<double>()) <= .05);
 }

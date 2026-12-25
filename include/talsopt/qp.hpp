@@ -56,7 +56,10 @@ struct QpData {
     double constant = 0;
 };
 struct VarMap {
-    int w, g, y, a, p, m, s, z, u, total; // u: shortfalls of the long and short books
+    int w, g, y, a, p, m, s, z;
+    int u; // shortfalls of the long and short books
+    int e; // signal exposure below and above a pinned exposure
+    int total;
 };
 struct QpResult {
     std::string status = "other";

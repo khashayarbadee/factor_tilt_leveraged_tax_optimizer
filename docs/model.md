@@ -179,7 +179,7 @@ $$
 y^\mathsf{T}\Sigma y+\sum_iD_i(w_i-w_{b,i})^2\le\overline{TE}^2+o,\qquad o\ge0,
 $$
 
-where the excess $o$ has a large cost, so the limit gives way, by as little as possible, only when no portfolio inside it meets the other limits. This is a quadratic constraint. It needs the Clarabel solver of the Python project; OSQP refuses the setting.
+where the excess $o$ has a large cost, so the limit gives way, by as little as possible, only when no portfolio inside it meets the other limits. This is a quadratic constraint. The Python project gives it to its default solver, Clarabel, as it is. OSQP takes no quadratic constraints, so this project uses a price instead: it adds $\lambda\,TE^2$ to the objective, which is the same as a higher risk aversion, and searches the $\lambda$ between 0 and the cost of the excess at which the tracking error is exactly the limit. That portfolio is the answer to the original problem, too: $\lambda=0$ when the limit does not bind, and the full cost of the excess when no portfolio can meet it.
 
 ## 5. Daily accounting and outcomes
 

@@ -89,6 +89,10 @@ class FactorRiskModel {
     int k_;
     Vec residual_, specific_;
 };
+// Mean and population standard deviation of the chosen values, to the last digit as numpy has them.
+// A stock without a score has a signal of zero but for that last digit, which decides whether it
+// may open long or short.
+std::pair<double, double> mean_sd(const Vec& values, const std::vector<char>& use);
 // Scores of all stocks on date t, standardized over the members; blank means 0. N x names.
 Vec style_scores(const MonthlyData& data, int t, const std::vector<std::string>& names,
                  double winsor = 3);

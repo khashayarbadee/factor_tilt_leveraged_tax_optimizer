@@ -31,11 +31,11 @@ Vec composite_signal(const MonthlyData& data, const Config& cfg, int t) {
     std::vector<std::string> names;
     Vec vector;
     double total = 0;
-    for (auto& [name, value] : weights.items())
-        if (value.get<double>() > 0) {
+    for (auto& name : data.signal_names)
+        if (double value = weights.value(name, 0.0); value > 0) {
             names.push_back(name);
-            vector.push_back(value.get<double>());
-            total += value.get<double>();
+            vector.push_back(value);
+            total += value;
         }
     int N = data.n(), K = static_cast<int>(names.size());
     Vec out(N, 0.0);
@@ -43,24 +43,18 @@ Vec composite_signal(const MonthlyData& data, const Config& cfg, int t) {
         return out;
     auto scores = style_scores(data, t, names, cfg["signal"]["winsor"].get<double>());
     Vec combined(N, 0.0);
-    double sum = 0, count = 0;
+    std::vector<char> members(N);
     for (int i = 0; i < N; ++i) {
+        double sums[2] = {0, 0}; // every other factor, as numpy adds four of them
         for (int k = 0; k < K; ++k)
-            combined[i] += scores[static_cast<std::size_t>(i) * K + k] * vector[k];
-        combined[i] /= total;
-        if (data.member[data.at(t, i)]) {
-            sum += combined[i];
-            ++count;
-        }
+            sums[k % 2] += scores[static_cast<std::size_t>(i) * K + k] * vector[k];
+        combined[i] = (sums[0] + sums[1]) / total;
+        members[i] = data.member[data.at(t, i)];
     }
-    double mean = sum / count, squares = 0;
-    for (int i = 0; i < N; ++i)
-        if (data.member[data.at(t, i)])
-            squares += (combined[i] - mean) * (combined[i] - mean);
-    double sd = std::sqrt(squares / count);
+    auto [mean, sd] = mean_sd(combined, members);
     if (sd > 1e-12)
         for (int i = 0; i < N; ++i)
-            if (data.member[data.at(t, i)])
+            if (members[i])
                 out[i] = (combined[i] - mean) / sd;
     return out;
 }

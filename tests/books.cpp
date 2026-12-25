@@ -4,8 +4,10 @@
 #include "talsopt/book.hpp"
 #include "talsopt/dates.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <doctest/doctest.h>
+#include <filesystem>
 #include <functional>
 using namespace talsopt;
 using doctest::Approx;
@@ -206,19 +208,122 @@ TEST_CASE("Lowest cost per trade, and settings the daily engine refuses") {
         CHECK(message_of([&] { run_backtest(ds, bad); }).find("monthly engine only") !=
               std::string::npos);
 }
-TEST_CASE("OSQP refuses a tracking-error limit and a pinned exposure, as in Python") {
+// The daily problem of the limit and exposure tests below, on made-up data: strong tilt, little
+// risk aversion, no trading cost or tax. The expected answers come from the Python sister project's
+// Clarabel solver at a tolerance of 1e-11.
+static QpInputs strong_tilt() {
     auto ds = generate("small");
-    auto cfg = resolve_config(Json::object());
+    auto cfg = resolve_config({{"tilt", {{"strength", 3}}},
+                               {"risk", {{"aversion", 1}}},
+                               {"tax", {{"aversion", 0}}},
+                               {"costs", {{"spread_mult", 0}, {"impact_coeff", 0}}}});
     Ledger ledger(ds, cfg);
-    auto q = build_qp_inputs(ds, cfg, ledger, 0, ledger.nav(0), alpha_vector(ds, cfg, 0, 1), true);
+    auto q = build_qp_inputs(ds, cfg, ledger, 0, ledger.nav(0), alpha_vector(ds, cfg, 0, 3), true);
+    for (int i = 0; i < q.n; ++i)
+        q.exposure_signal.push_back((i % 2 ? -1 : 1) * (1 + i % 5) / 3.);
+    return q;
+}
+static double exposure_of(const QpInputs& q, const Vec& w) {
+    double sum = 0;
+    for (int i = 0; i < q.n; ++i)
+        sum += q.exposure_signal[i] * (w[i] - q.wb[i]);
+    return sum;
+}
+TEST_CASE("Hard tracking-error limit gives the answer of Python's solver") {
+    auto q = strong_tilt();
     Ints signs(q.n, 0);
-    auto limited = q;
-    limited.te_limit = .05;
-    CHECK(message_of([&] { solve_qp(limited, signs, 1e-8, 1000); }) ==
-          "A tracking-error limit needs the clarabel solver");
-    auto pinned = q;
-    pinned.exposure_signal = Vec(q.n, 1.0);
-    pinned.exposure_target = .3;
-    CHECK(message_of([&] { solve_qp(pinned, signs, 1e-8, 1000); }) ==
-          "A pinned signal exposure needs the clarabel solver");
+    auto solve = [&](std::optional<double> limit) {
+        q.te_limit = limit;
+        auto r = solve_qp(q, signs, 1e-8, 200000);
+        REQUIRE(r.ok());
+        CHECK(r.max_violation < 1e-6);
+        return r;
+    };
+    auto free = solve({});
+    CHECK(std::abs(tracking_error(q, free.w) - .0701873771) < 1e-6);
+    CHECK(free.n_rows == 375);
+    // A limit that does not bind changes nothing.
+    CHECK(solve(.08).w == free.w);
+    // A limit that binds is met exactly, at the least cost.
+    auto held = solve(.06);
+    CHECK(std::abs(tracking_error(q, held.w) - .06) < 1e-7);
+    CHECK(std::abs(*held.objective + .003913247726) < 1e-7);
+    const std::pair<int, double> expected[] = {
+        {0, .01765797990}, {1, -.02773358727}, {2, .05}, {7, .004200322515}, {20, 0}, {33, .05}};
+    for (auto [i, w] : expected)
+        CHECK(std::abs(held.w[i] - w) < 1e-5);
+    CHECK(held.n_vars == 259);
+    CHECK(held.n_rows == 377);
+    // Limits that no portfolio can meet are passed by as little as possible, not failed.
+    for (double limit : {.05, 1e-6}) {
+        auto floor = solve(limit);
+        CHECK(std::abs(tracking_error(q, floor.w) - .0515263437) < 1e-6);
+        CHECK(std::abs(*floor.objective - (.0515263437 * .0515263437 - limit * limit) * 1000) <
+              .005);
+    }
+}
+TEST_CASE("Pinned signal exposure gives the answer of Python's solver") {
+    auto q = strong_tilt();
+    Ints signs(q.n, 0);
+    struct Case {
+        double target;
+        bool at_least;
+        double exposure, te, objective;
+    };
+    for (auto [target, at_least, exposure, te, objective] :
+         {Case{.3, false, .3, .0675659137, -.003982957347},
+          Case{.3, true, .3, .0675659137, -.003982957347},
+          // A floor below the exposure that is best anyway does not bind; a pinned level does.
+          Case{-.2, true, -.0050972767, .0701873770, -.004087797426},
+          Case{-.2, false, -.2, .0694110287, -.004011519488},
+          // Out of reach: as close as the other limits allow.
+          Case{50, false, .5948298258, .0673077735, 494.148442694137}}) {
+        q.exposure_target = target;
+        q.exposure_at_least = at_least;
+        auto r = solve_qp(q, signs, 1e-8, 200000);
+        CAPTURE(target);
+        CAPTURE(at_least);
+        REQUIRE(r.ok());
+        // Looser than the limits themselves: near the best answer this objective is almost flat.
+        CHECK(std::abs(exposure_of(q, r.w) - exposure) < 5e-5);
+        CHECK(std::abs(tracking_error(q, r.w) - te) < 5e-6);
+        CHECK(*r.objective == Approx(objective).epsilon(1e-4));
+        CHECK(r.max_violation < 1e-6);
+        CHECK(r.n_vars == 260);
+        CHECK(r.n_rows == 378);
+    }
+    // Both at once.
+    q.exposure_target = .3;
+    q.te_limit = .06;
+    auto r = solve_qp(q, signs, 1e-8, 200000);
+    REQUIRE(r.ok());
+    CHECK(std::abs(exposure_of(q, r.w) - .3) < 1e-6);
+    CHECK(std::abs(tracking_error(q, r.w) - .06) < 1e-7);
+    CHECK(std::abs(*r.objective + .003835104299) < 1e-7);
+}
+TEST_CASE("A solve that runs out of iterations is reported, not raised") {
+    auto q = strong_tilt();
+    for (std::optional<double> limit : {std::optional<double>(), std::optional<double>(.06)}) {
+        q.te_limit = limit;
+        auto r = solve_qp(q, Ints(q.n, 0), 1e-10, 10);
+        CHECK_FALSE(r.ok());
+        CHECK(r.w.empty());
+    }
+}
+TEST_CASE("A month that OSQP does not settle at its usual pace is solved at a slower one") {
+    // The fourth rebalance of this run, with the data written to files and read back. Unsolved, it
+    // was taken for a month that breaks the turnover limit, and the limit was lifted; Python's
+    // default solver solves it inside the limit.
+    auto folder = std::filesystem::temp_directory_path() /
+                  ("talsopt-slower-pace-" +
+                   std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    write_dataset(generate("small"), folder);
+    auto ds = load_dataset(folder);
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    auto cfg = load_config("examples/long_only_100_0.json", {"run.end_date=2015-04-02"});
+    auto result = run_backtest(ds, cfg);
+    CHECK(result.summary["counts"]["rebalances"] == 4);
+    CHECK(result.summary["warnings"].empty());
+    CHECK(result.log.back().turnover <= cfg["exposure"]["turnover_max"].get<double>() + 1e-6);
 }
