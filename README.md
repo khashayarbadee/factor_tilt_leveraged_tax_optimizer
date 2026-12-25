@@ -19,7 +19,7 @@ The picture shows made-up data. This repository holds no market data.
 - Tax-aware and tax-blind runs of the same case, starts from cash or from an appreciated portfolio, and an optional final sale.
 - Two engines. The **daily** engine runs a fixed list of stocks. The **monthly** engine runs an index whose members change, with mergers, spin-offs, delistings and a factor risk model that uses only past data.
 
-There is a [Python version](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer_py) with the same settings, files and rules. This one solves with OSQP only. It refuses the two settings that need the Clarabel solver of the Python version: the hard tracking-error limit and the pinned signal exposure.
+There is a [Python version](https://github.com/khashayarbadee/factor_tilt_leveraged_tax_optimizer_py) with the same settings, files and rules. This one solves with OSQP only. From the same portfolio it gives the answer of the Python version's default solver, Clarabel, for every setting ([how this was checked](docs/cross_check.md)). Whole tax-aware runs still separate after a few rebalances (see Limits).
 
 ## Build
 
@@ -50,14 +50,14 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765). The program behind it 
 
 ## Run from the command line
 
-Daily engine, about ten seconds:
+Daily engine, a few seconds:
 
 ```powershell
 .\build\Release\talsopt.exe gen --preset small --seed 42 --out data/synth_small
 .\build\Release\talsopt.exe run --data data/synth_small --config examples/base.json --set run.end_date=2016-12-08 --out out/demo
 ```
 
-Monthly engine, ten years, a little over a minute:
+Monthly engine, ten years, under a minute:
 
 ```powershell
 .\build\Release\talsopt.exe gen-monthly --stocks 120 --months 121 --seed 42 --out data/monthly_synthetic
@@ -81,10 +81,10 @@ Each run prints its main results and writes `summary.json` and CSV tables to the
 
 ```powershell
 ctest --test-dir build -C Release -L fast --output-on-failure
-ctest --test-dir build -C Release --parallel 5 --output-on-failure
+ctest --test-dir build -C Release --parallel 6 --output-on-failure
 ```
 
-The first line takes about 20 seconds, the second about two minutes. `ctest` comes with CMake. Without CMake on your PATH, run `.\build\Release\talsopt_tests.exe` from the repository folder: the same tests, one after another, in about seven minutes. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. The holdings after the first three rebalances must match the stored ones on both; the three-year results of the same four cases are compared on Windows only, because rounding differs between compilers (see Limits). `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
+The first line takes about 20 seconds, the second a minute or two. `ctest` comes with CMake. Without CMake on your PATH, run `.\build\Release\talsopt_tests.exe` from the repository folder: the same tests, one after another, in about five minutes. The tests check hand-calculated tax, wash-sale, merger and portfolio examples, the cash books, that later data never changes earlier trades, and stored results of four cases. GitHub runs them on Windows and Linux. The holdings after the first three rebalances must match the stored ones on both; the three-year results of the same four cases are compared on Windows only, because rounding differs between compilers (see Limits). `python tools/ui_smoke.py build/Release/talsopt_ui.exe` tries the dashboard's server.
 
 ## Folders
 
@@ -108,7 +108,7 @@ data/, out/        your data and results; Git ignores both
 - Taxes are simplified. Flat rates, or one set of rates a year; no state detail. Losses are used at once unless you choose the `limited_gains` investor. The wash-sale rule is applied per security in one account.
 - Shares are fractional, and trades fill at the close plus a cost model.
 - The daily engine assumes a fixed list of stocks, no splits or mergers, and a fixed risk model. For history, use the monthly engine.
-- The buy-or-sell side of each stock is chosen by a two-step rule, not by an exact search. Small rounding differences can send a long run down another path, so single runs are noisy. In the three-year test cases (50 made-up stocks), changing prices and signals by at most one part in 100 billion moved the pre-tax return by up to 0.05 percentage points a year at 100/0, 0.4 at 130/30 and 3.7 at 250/150. Compare averages over many start dates, from one solver ([details](docs/cross_check.md)).
+- The buy-or-sell side of each stock is chosen by a two-step rule, not by an exact search. Small rounding differences can send a long run down another path, so single runs are noisy. In the three-year test cases (50 made-up stocks), nine random changes of prices and signals by at most one part in 100 billion moved the pre-tax return by up to 0.1 percentage points a year at 100/0, 1.3 at 130/30 and 4.5 at 250/150. Compare averages over many start dates, from one solver ([details](docs/cross_check.md)).
 - In the monthly engine, the after-tax results after a final sale whose names end in `_compounded` overstate the final tax, most at high leverage. They are kept for comparison only ([details](docs/monthly_engine.md#output-files)).
 - The made-up data shows how the method works. It says nothing about real returns.
 - Rebalances that could not be solved, books short of their size and lifted limits are listed under `warnings` in `summary.json`. Read them before you use a result.

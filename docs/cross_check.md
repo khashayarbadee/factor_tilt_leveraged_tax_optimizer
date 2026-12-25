@@ -88,7 +88,7 @@ With `--backend osqp` Python uses the same solver as this project, so the first 
 
 ### Windows and Linux, and tiny changes in the data
 
-The same C++ code on the same settings (daily engine, 50 made-up stocks, 36 rebalances, tax-aware) gives holdings that agree between Windows and Linux to $10^{-10}$ or better for the first five rebalances and to $10^{-5}$ for the first 20. Then they separate. On Windows alone, changing prices or signals by one part in $10^{15}$ to $10^{11}$ makes the holdings separate after about 7 to 25 rebalances. Over the three years this moved the pre-tax return of a single run by up to 0.05 points a year at 100/0, 0.4 at 130/30 and 3.7 at 250/150. So the repository's tests compare the first three rebalances on every system, and the stored three-year results on Windows only.
+The same C++ code on the same settings (daily engine, 50 made-up stocks, 36 rebalances, tax-aware) gives holdings that agree between Windows and Linux to $10^{-10}$ or better for the first five rebalances and to $10^{-5}$ for the first 20. Then they separate. (This was tested just before the second fix above.) On Windows alone, with version 0.2.0, prices and signals were changed nine times by random amounts of at most one part in $10^{15}$ to $10^{11}$. The holdings of most runs separated, after 7 to 35 rebalances. Over the three years this moved the pre-tax return of a single run by up to 0.1 percentage points a year at 100/0, 1.3 at 130/30 and 4.5 at 250/150. So the repository's tests compare the first three rebalances on every system, and the stored three-year results on Windows only.
 
 ## Synthetic data
 
