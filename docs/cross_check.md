@@ -17,18 +17,20 @@ A whole run mixes two questions: do the engines have the same rules, and do they
 
 | | Made-up data | Real data |
 |---|---:|---:|
-| Cases | 12 settings, 60 months | 7 settings, 60 or 120 months |
-| Rebalances | 720 | 780 |
+| Cases | 12 settings, 60 months | 8 settings, 60 or 120 months |
+| Rebalances | 720 | 900 |
 | Largest gap in any input (risk model, tax rates, costs, limits; relative) | 0.000000000000001 | 0.00000000000001 |
 | Months where a stock may trade on another side by rule | 0 | 0 |
-| Largest gap in taxes, trades and cash (relative) | 0.0000000006 | 0.0000000005 |
+| Largest gap in taxes, trades and cash (relative) | 0.0000000006 | 0.0000000006 |
 | Largest weight gap, months in which both pick the same sides | 0.0001 | 0.00004 |
 | Largest gap in the tilt strength that the yearly search finds (relative) | 0.00007 | 0.00004 |
-| Months solved by one engine and not by the other | 0 | 0 |
+| Months in which only one engine fell back to the first step | 0 | 1 (Python) |
 
 The cases cover 100/0 to 250/150, tax-aware and tax-blind, the three kinds of investor, appreciated and aged starts, a tracking-error target with the hard limit, a pinned signal exposure and an exposure floor.
 
-In the other months the only cause of different trades is the tie described above. Every stock whose side differed had a net first-step trade of at most 0.00001 of portfolio value, nearly always under 0.000001. Given Python's sides, this engine's second step gives Python's weights too.
+In the other months the only cause of different trades is the tie described above. Every stock whose side differed had a net first-step trade of at most 0.0001 of portfolio value, nearly always (99%) under 0.000001. Given Python's sides, this engine's second step gives Python's weights too.
+
+In the one month with a fallback, at 250/150, no portfolio can meet the tracking-error limit. The excess then has a large cost, which also enlarges the rounding in the objective, and the test "the second step cannot be better than the first" gives a false alarm. Python kept the first step's portfolio, which is within 0.00001 of the second step's. The same can happen in this engine: once in the 402 ten-year runs below.
 
 This check found three real differences, all fixed in version 0.2.0:
 
@@ -106,15 +108,15 @@ Index members over 372 months (1,604 stocks; licensed data, kept outside the rep
 
 Over the 31 years the pre-tax CAGR of the two runs differs by 0.10 percentage points and the yearly tax benefit by 0.04. In a check on 2026-12-20, with an earlier version of this engine and of the data, the three counts were 2, 1 and 21, and the CAGR was 0.7 to 1.0 points from Clarabel's. One pair of runs has a good deal of chance in it, so do not read the whole change as the effect of the fix.
 
-The same comparison on 326 ten-year runs of the Python project (20 start dates, one factor or the four-factor mix, 100/0 to 250/150, a predicted tracking-error limit or a pinned exposure). All C++ runs of this section were made just before the third fix above. Gaps are C++ minus Python in percentage points a year; standard errors in brackets, with runs that share a start date and factor averaged first.
+The same comparison on 402 ten-year runs of the Python project (22 start dates, one factor or the four-factor mix, 100/0 to 250/150, a predicted tracking-error limit or a pinned exposure). All C++ runs of this section were made just before the third fix above. Gaps are C++ minus Python in percentage points a year; standard errors in brackets, with runs that share a start date and factor averaged first.
 
 | Books | Tax-blind runs | Largest gap in pre-tax active return | Tax-aware runs | Average gap in pre-tax active return | Average gap in tax benefit | Typical gap of one run (median) |
 |---|---:|---:|---:|---:|---:|---:|
-| 100/0 | 13 | 0.00 | 53 | −0.01 (0.02) | +0.01 (0.01) | 0.06 |
-| 130/30 | 13 | 0.00 | 53 | +0.04 (0.05) | −0.01 (0.01) | 0.17 |
-| 150/50 | 13 | 0.01 | 52 | +0.07 (0.05) | −0.01 (0.01) | 0.16 |
-| 200/100 | 13 | 0.07 | 52 | −0.06 (0.10) | −0.02 (0.02) | 0.40 |
-| 250/150 | 13 | 0.06 | 51 | +0.06 (0.18) | −0.02 (0.03) | 0.62 |
+| 100/0 | 13 | 0.00 | 66 | -0.01 (0.02) | +0.01 (0.01) | 0.06 |
+| 130/30 | 13 | 0.00 | 66 | +0.03 (0.04) | -0.01 (0.01) | 0.18 |
+| 150/50 | 13 | 0.01 | 66 | +0.01 (0.05) | -0.01 (0.01) | 0.16 |
+| 200/100 | 13 | 0.07 | 70 | +0.04 (0.08) | -0.03 (0.01) | 0.39 |
+| 250/150 | 13 | 0.06 | 69 | +0.07 (0.13) | +0.00 (0.02) | 0.59 |
 
 No average gap is large against its standard error. A single tax-aware run at 200/100 or 250/150 is typically half a point a year away from its twin.
 
