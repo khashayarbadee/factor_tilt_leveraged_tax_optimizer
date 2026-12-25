@@ -104,17 +104,17 @@ Index members over 372 months (1,604 stocks; licensed data, kept outside the rep
 | Second step failed, first step used | 0 | 0 |
 | Turnover limit lifted | 0 | 0 |
 
-Over the 31 years the pre-tax CAGR of the two runs differs by 0.10 percentage points and the yearly tax benefit by 0.04. Before the fix above, this engine had 2, 1 and 21 such months, and its CAGR was 0.7 to 1.0 points from Clarabel's.
+Over the 31 years the pre-tax CAGR of the two runs differs by 0.10 percentage points and the yearly tax benefit by 0.04. In a check on 2026-12-20, with an earlier version of this engine and of the data, the three counts were 2, 1 and 21, and the CAGR was 0.7 to 1.0 points from Clarabel's. One pair of runs has a good deal of chance in it, so do not read the whole change as the effect of the fix.
 
-The same comparison on 278 ten-year runs of the Python project (18 start dates, one factor or the four-factor mix, 100/0 to 250/150, a predicted tracking-error limit or a pinned exposure). All C++ runs of this section were made just before the third fix above. Gaps are C++ minus Python in percentage points a year; standard errors in brackets, with runs that share a start date and factor averaged first.
+The same comparison on 326 ten-year runs of the Python project (20 start dates, one factor or the four-factor mix, 100/0 to 250/150, a predicted tracking-error limit or a pinned exposure). All C++ runs of this section were made just before the third fix above. Gaps are C++ minus Python in percentage points a year; standard errors in brackets, with runs that share a start date and factor averaged first.
 
 | Books | Tax-blind runs | Largest gap in pre-tax active return | Tax-aware runs | Average gap in pre-tax active return | Average gap in tax benefit | Typical gap of one run (median) |
 |---|---:|---:|---:|---:|---:|---:|
-| 100/0 | 13 | 0.00 | 45 | −0.01 (0.02) | +0.01 (0.01) | 0.06 |
-| 130/30 | 13 | 0.00 | 44 | +0.06 (0.05) | −0.00 (0.01) | 0.16 |
-| 150/50 | 13 | 0.01 | 41 | +0.05 (0.04) | −0.02 (0.01) | 0.14 |
-| 200/100 | 13 | 0.07 | 43 | −0.07 (0.12) | −0.02 (0.02) | 0.56 |
-| 250/150 | 13 | 0.06 | 40 | +0.13 (0.20) | +0.01 (0.03) | 0.64 |
+| 100/0 | 13 | 0.00 | 53 | −0.01 (0.02) | +0.01 (0.01) | 0.06 |
+| 130/30 | 13 | 0.00 | 53 | +0.04 (0.05) | −0.01 (0.01) | 0.17 |
+| 150/50 | 13 | 0.01 | 52 | +0.07 (0.05) | −0.01 (0.01) | 0.16 |
+| 200/100 | 13 | 0.07 | 52 | −0.06 (0.10) | −0.02 (0.02) | 0.40 |
+| 250/150 | 13 | 0.06 | 51 | +0.06 (0.18) | −0.02 (0.03) | 0.62 |
 
 No average gap is large against its standard error. A single tax-aware run at 200/100 or 250/150 is typically half a point a year away from its twin.
 
